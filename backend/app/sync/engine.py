@@ -383,7 +383,7 @@ def _completed(target: str) -> bool:
         return s.scalar(select(PushRun.id).where(PushRun.target == target, *_REAL).limit(1)) is not None
 
 
-def _ledger(target: str) -> Optional[dict[str, set[str]]]:
+def sync_ledger(target: str) -> Optional[dict[str, set[str]]]:
     """'Sync mode' gate: None (strict: the account must be empty) unless this target already has a completed non-dry-run run; then the
     (comparison-normalised) keys we pushed, so the pre-flight can tell our own records from foreign ones."""
     return {st: {norm(k) for k in _done_keys(target, ENTITY[st])} for st in LEDGER_STEPS} if _completed(target) else None
@@ -884,7 +884,7 @@ def start(settings: Settings, steps: list[str], dry_run: bool, fingerprint: Opti
             raise PushError(409, "stamp_needs_sync_mode")
         since = history_since or history_start(settings)  # computed ONCE per run and stored: a resume rebuilds the same plan on any later day
         opts = {"steps": steps, "dry_run": dry_run, "mode": mode, "negative_stock_policy": settings.negative_stock_policy, "history_since": since.isoformat()}
-        ledger = _ledger(target)  # not None = the account may hold what an earlier run of ours pushed
+        ledger = sync_ledger(target)  # not None = the account may hold what an earlier run of ours pushed
         if mode == "initial" and ledger and any(ledger[st] for st in steps if st in LEDGER_STEPS):  # before the minutes-long StockTrim reads; dry-runs too (same 409)
             raise PushError(409, "step_already_pushed")  # re-pushing master data on a used target is the incremental sync (mode sync/auto); only BOM edges are diffed in initial mode
         exists: dict[str, Any] = {}

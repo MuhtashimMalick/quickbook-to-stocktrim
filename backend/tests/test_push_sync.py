@@ -17,7 +17,7 @@ from app.preflight.report import foreign_hash
 from app.stocktrim.target import stocktrim_target
 from app.sync import engine
 
-from .conftest import admin_engine, alembic_cfg, create_database
+from .conftest import HEADERS, admin_engine, alembic_cfg, create_database
 from .test_push import finish, go, items, mk, post, resume
 from .test_push_stage10 import ALL, ROWS10, Fake10, dry, run_all, set_line, stored_edges
 
@@ -488,7 +488,7 @@ def test_mode_auto_needs_a_completed_real_non_stamp_run(clean_db, tmp_path):
     with session_scope() as s:
         s.add(PushRun(target=target, requested_by="t", options={"steps": ["products"], "dry_run": False, "mode": "stamp"}, status="done", finished_at=utcnow(), summary={"stamped": {}}))
         s.add(PushRun(target=target, requested_by="t", options={"steps": ["products"], "dry_run": True, "mode": "initial"}, status="done", finished_at=utcnow()))
-    assert dry(env)["mode"] == "initial" and engine._ledger(target) is None  # stamp runs and dry-runs create no baseline
+    assert dry(env)["mode"] == "initial" and engine.sync_ledger(target) is None  # stamp runs and dry-runs create no baseline
     assert post(env, steps=["products"], mode="sync").json()["detail"] == "no_completed_initial_run"
 
 
@@ -645,3 +645,19 @@ def test_a_case_only_sku_rename_is_a_change_not_a_new_and_vanished_pair_and_dele
     assert out["counts"] == {"bom_edge": {"done": 1}} and fake.bom_calls == [("POST", ("ASM2", "p4"))]
     assert {c for (p, c) in stored_edges() if c.lower() == "p4"} == {"p4"} and len(stored_edges()) == 5
     assert all(h for _, h in stored_edges().values()) and sync(env)["counts"] == {}
+
+
+def test_the_ui_preflight_judges_a_loaded_account_like_a_sync(clean_db, tmp_path):
+    env, fake = loaded(clean_db, tmp_path)
+    writes = n_writes(fake)
+
+    def check() -> dict:
+        r = env.client.post("/api/v1/preflight", headers=HEADERS)
+        assert r.status_code == 200, r.text
+        return r.json()["verdict"]
+
+    assert check()["ok_to_push"]  # our own records are not "existing data"
+    fake.customers["foreign"] = {"code": "FOREIGN", "name": "x"}
+    v = check()
+    assert not v["ok_to_push"] and [(f["code"], f["count"]) for f in v["blocking"]] == [("stocktrim_not_empty", 1)]
+    assert n_writes(fake) == writes  # read-only

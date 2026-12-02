@@ -295,7 +295,7 @@ def test_products_only_and_bom_only_runs_on_an_existing_target(clean_db, tmp_pat
 def test_sync_mode_gate_foreign_records_still_block(clean_db, tmp_path):
     fake = Fake10()
     env = mk(clean_db, tmp_path, fake, rows=ROWS10)
-    assert not engine._ledger("x")  # no completed run on a target: strict mode
+    assert not engine.sync_ledger("x")  # no completed run on a target: strict mode
     assert run_all(env)["status"] == "done"
     assert dry(env, ("bom",))["verdict"]["ok_to_push"]  # exactly our records
     fake.customers["zz-probe-cust"] = {"code": "zz-probe-cust"}  # a ZZ-PROBE record is ours
@@ -390,9 +390,9 @@ def test_sync_gate_done_with_failures_and_dry_runs_do_not_establish_it(clean_db,
     target = stocktrim_target(env.app.state.settings)
     refused(env, ("products",))
     refused(env, ("products",))
-    assert engine._ledger(target) is None  # dry-runs never establish sync mode, however many
+    assert engine.sync_ledger(target) is None  # dry-runs never establish sync mode, however many
     assert run_all(env, ("suppliers", "products"))["status"] == "done_with_failures"
-    assert engine._ledger(target) is None  # neither does a run with failures
+    assert engine.sync_ledger(target) is None  # neither does a run with failures
     v = refused(env, ("bom",))
     assert not v["ok_to_push"] and v["blocking"][0]["code"] == "stocktrim_not_empty"  # strict: the account holds our own half-done load
 

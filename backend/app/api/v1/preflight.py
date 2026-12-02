@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from ...preflight.report import PreflightOptions, build_report
 from ...preflight.schema import PreflightReport
 from ...runlog import event
+from ...stocktrim.target import stocktrim_target
+from ...sync.engine import sync_ledger
 
 router = APIRouter()
 _RUNNING = threading.Lock()  # ponytail: one run per process; two runs would double the StockTrim request rate
@@ -23,6 +25,7 @@ def preflight(request: Request, body: Optional[PreflightOptions] = None, client_
         raise HTTPException(409, "preflight_running")
     event("preflight_requested", actor=request.state.actor)
     try:
-        return build_report(request.app.state.settings, body or PreflightOptions(), client_kw)
+        settings = request.app.state.settings
+        return build_report(settings, body or PreflightOptions(), client_kw, sync_ledger(stocktrim_target(settings)))  # judged like a sync: records we pushed are not "existing"
     finally:
         _RUNNING.release()
