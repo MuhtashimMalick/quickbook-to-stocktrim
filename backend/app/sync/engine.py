@@ -700,6 +700,8 @@ def _mismatches(req: ProductRequest, st: ProductResponse, sent_stock: float, lin
         bad.append("cost")
     if req.price is not None and req.price != st.price:
         bad.append("price")
+    if req.stock_on_order is not None and req.stock_on_order != st.stock_on_order:
+        bad.append("stock_on_order")
     if sent_stock != st.stock_on_hand:
         bad.append("stock_on_hand")
     if req.minimum_shelf_level is not None and req.minimum_shelf_level != st.minimum_shelf_level:

@@ -356,6 +356,11 @@ def test_readback_counts_mismatches_per_field(clean_db, tmp_path):
     assert out["summary"]["readback"]["sample_checked"] == 3 and out["summary"]["readback"]["negative_checked"] == 3  # P1, P4, P5 ordinary (<25: all)
 
 
+def test_readback_flags_a_stock_on_order_the_account_did_not_store(clean_db, tmp_path):
+    env = mk(clean_db, tmp_path, Fake(alter={"P1": {"stockOnOrder": 5}}))
+    assert finish(env, go(env).json()["run_id"])["summary"]["readback"]["mismatch_fields"] == {"stock_on_order": 1}
+
+
 def test_readback_compares_exactly(clean_db, tmp_path):
     env = mk(clean_db, tmp_path, Fake(alter={"P1": {"cost": 1.504, "price": 3.004}, "P5": {"stockOnHand": 7.000001}}))  # no tolerance any more
     assert finish(env, go(env).json()["run_id"])["summary"]["readback"]["mismatch_fields"] == {"cost": 1, "price": 1, "stock_on_hand": 1}

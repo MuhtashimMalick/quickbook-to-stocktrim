@@ -82,7 +82,8 @@ def to_supplier_request(s: Supplier) -> SupplierRequest:
 
 
 def to_product_request(p: Product, policy: NegativeStockPolicy = "as_is") -> tuple[ProductRequest, bool]:
-    """(request, stock_adjusted): stock_adjusted is True when the `clamp` policy replaced a negative on-hand by 0. stockOnOrder is never sent.
+    """(request, stock_adjusted): stock_adjusted is True when the `clamp` policy replaced a negative on-hand by 0.
+    stockOnOrder = QuickBooks QuantityOnOrder (2 dp), explicit 0 when missing (StockTrim keeps an omitted value), negatives clamped to 0; a STORED StockTrim field, POs do not feed it.
     category = the top-level QuickBooks group of full_name ('Group:Item'); "" (clears it in StockTrim) for a top-level item or an empty group (':Item'); name = description with whitespace runs collapsed (default, change if the client wants another)."""
     qoh = p.quantity_on_hand or Decimal(0)
     adjusted = policy == "clamp" and qoh < 0
@@ -92,7 +93,7 @@ def to_product_request(p: Product, policy: NegativeStockPolicy = "as_is") -> tup
                 if p.preferred_vendor_code else None)
     req = ProductRequest(
         product_id=p.sku, product_code_readable=p.sku, stock_on_hand=0 if adjusted else _r2(qoh), name=_WS.sub(" ", p.description).strip(), category=category, cost=_r2(p.cost),
-        price=_r2(p.price), supplier_code=p.preferred_vendor_code, suppliers=supplier, minimum_shelf_level=p.reorder_point,
+        price=_r2(p.price), stock_on_order=_r2(max(p.quantity_on_order or Decimal(0), Decimal(0))), supplier_code=p.preferred_vendor_code, suppliers=supplier, minimum_shelf_level=p.reorder_point,
         maximum_shelf_level=p.max_stock if p.max_stock and p.max_stock > 0 else None, discontinued=not p.is_active,
     )
     return req, adjusted
@@ -195,7 +196,7 @@ def _po_ref(po: dict, shared: set[str]) -> Optional[str]:
 def purchase_orders(pos: Iterable[dict], sku_of: dict[str, str], supplier_of: dict[str, str], skipped: Optional[list[Excl]] = None) -> tuple[list[tuple[str, PurchaseOrderRequest]], dict[str, int]]:
     """Every PO (no window): key = clientReferenceNumber = 'QB-' + TxnID. Open -> Sent with the REMAINING quantity per line (Quantity - ReceivedQuantity, lines <= 0 dropped);
     fully received or manually closed -> Received with the full ordered quantity (history). Lines are summed per product (StockTrim merges lines by productId).
-    referenceNumber: RefNumber, or RefNumber-TxnNumber when the RefNumber is shared by several POs (counted over ALL POs). Skipped: vendor not a pushed supplier (`supplier_of`: ListID -> code; StockTrim would auto-create one), no pushable line. stockOnOrder is never involved.
+    referenceNumber: RefNumber, or RefNumber-TxnNumber when the RefNumber is shared by several POs (counted over ALL POs). Skipped: vendor not a pushed supplier (`supplier_of`: ListID -> code; StockTrim would auto-create one), no pushable line. A PO never changes the product's stockOnOrder (that is sent with the product).
     stats: sent, received (POs to send), vendor_not_pushed, no_lines (POs skipped), lines_non_product. `skipped` (out) receives one Excl per skipped PO / non-product line."""
     pos = list(pos)
     shared = {n for n, c in Counter(norm(str(p.get("RefNumber") or "")) for p in pos).items() if n and c > 1}  # StockTrim merges POs that share a referenceNumber

@@ -67,10 +67,9 @@ def test_product_full_mapping_and_json_numbers():
     raw = json.dumps(req.payload())
     body = json.loads(raw)  # the serialised payload
     assert body == {"productId": "SKU-T1", "productCodeReadable": "SKU-T1", "stockOnHand": 7.5, "name": "Desc", "category": "Grp", "cost": 1.25,
-                    "price": 9.99, "supplierCode": "Acme", "suppliers": [{"supplierId": "Acme", "supplierSkuCode": "MPN1"}],
-                    "minimumShelfLevel": 3.0, "maximumShelfLevel": 10.0, "discontinued": True}
-    assert "stockOnOrder" not in raw
-    for k in ("stockOnHand", "cost", "price", "minimumShelfLevel", "maximumShelfLevel"):
+                    "price": 9.99, "stockOnOrder": 4.0, "supplierCode": "Acme", "suppliers": [{"supplierId": "Acme", "supplierSkuCode": "MPN1"}],
+                    "minimumShelfLevel": 3.0, "maximumShelfLevel": 10.0, "discontinued": True}  # inactive items carry it too
+    for k in ("stockOnHand", "stockOnOrder", "cost", "price", "minimumShelfLevel", "maximumShelfLevel"):
         assert type(body[k]) in (int, float)  # JSON numbers, not strings
 
 
@@ -79,6 +78,12 @@ def test_product_always_sends_stock_and_readable_even_without_data():
     assert body["productId"] == body["productCodeReadable"] == "A B  " and body["stockOnHand"] == 0
     assert body["category"] == "" and "supplierCode" not in body and "suppliers" not in body and "maximumShelfLevel" not in body  # category "" clears (probed); the supplier link and numbers cannot be cleared safely
     assert body["discontinued"] is False
+
+
+@pytest.mark.parametrize("kind,qoo,sent", [("inventory", None, 0), ("assembly", None, 0), ("inventory", Decimal("0"), 0), ("assembly", Decimal("2.345"), 2.35), ("inventory", Decimal("3000"), 3000), ("inventory", Decimal("-2"), 0)])
+def test_stock_on_order_is_the_quickbooks_figure_rounded_and_an_explicit_zero_when_missing(kind, qoo, sent):
+    body = to_product_request(prod(kind=kind, quantity_on_order=qoo))[0].payload()
+    assert body["stockOnOrder"] == sent  # always present: StockTrim keeps an omitted value, so 0 must be explicit
 
 
 def test_product_max_only_when_positive_and_supplier_without_mpn():

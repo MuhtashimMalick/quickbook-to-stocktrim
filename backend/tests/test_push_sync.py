@@ -164,6 +164,17 @@ def test_a_single_changed_product_supplier_and_customer_pushes_exactly_that_item
     assert sync(env)["counts"] == {"product": {"done": 1}}
 
 
+def test_stock_on_order_follows_the_quickbooks_figure_and_a_drop_to_zero_is_an_explicit_zero(clean_db, tmp_path):
+    env, fake = loaded(clean_db, tmp_path)
+    assert fake.products["P4"]["stockOnOrder"] == 0 and dry(env, ALL)["planned_calls"] == 0  # sent as an explicit 0 on the load; an unchanged figure is not re-sent
+    for qoo, sent in (("3000", 3000), ("", 0)):  # >0 re-sends the one product; back to blank/0 re-sends it with an explicit 0 (StockTrim keeps an omitted value)
+        set_field("I4", QuantityOnOrder=qoo)
+        d = dry(env, ALL)
+        assert d["sync"]["products"]["changed"] == 1 and d["planned_calls"] == 1
+        assert sync(env)["counts"] == {"product": {"done": 1}} and fake.products["P4"]["stockOnOrder"] == sent
+    assert dry(env, ALL)["planned_calls"] == 0  # the hash settles after the push
+
+
 def test_a_new_record_is_pushed_and_a_changed_bom_quantity_is_one_edge(clean_db, tmp_path):
     env, fake = loaded(clean_db, tmp_path)
     with Session(create_engine(clean_db)) as s:
