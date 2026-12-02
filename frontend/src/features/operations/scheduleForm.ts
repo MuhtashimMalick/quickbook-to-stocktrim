@@ -20,6 +20,8 @@ export interface ScheduleForm {
 
 export type FieldErrors = Partial<Record<"time" | "tz" | "start_date" | "form", string>>;
 
+const TIME_MESSAGE = "Enter a time like 02:00 or 14:30.";
+
 /** The same pattern as the backend (HHMM): 24 h, two digits each, 00:00 to 23:59. */
 export const TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
@@ -37,7 +39,7 @@ const normalize = (f: ScheduleForm): ScheduleForm => (f.every_days === 1 ? { ...
 
 export const isDirty = (draft: ScheduleForm, saved: ScheduleForm): boolean => JSON.stringify(normalize(draft)) !== JSON.stringify(normalize(saved));
 
-export const validate = (f: ScheduleForm): FieldErrors => (TIME_PATTERN.test(f.time) ? {} : { time: "Use 24-hour HH:MM, from 00:00 to 23:59." });
+export const validate = (f: ScheduleForm): FieldErrors => (TIME_PATTERN.test(f.time) ? {} : { time: TIME_MESSAGE });
 
 export const toBody = (f: ScheduleForm): ScheduleIn => ({ enabled: f.enabled, every_days: f.every_days, time: f.time, tz: f.tz, start_date: normalize(f).start_date || null });
 
@@ -48,25 +50,25 @@ export function timeZones(current: string): string[] {
 }
 
 const FIELD_MESSAGES = {
-  time: "Use 24-hour HH:MM, from 00:00 to 23:59.",
-  tz: "That time zone is not recognised. Pick one from the list.",
-  start_date: "That is not a valid start date.",
+  time: TIME_MESSAGE,
+  tz: "That time zone isn't recognised. Pick one from the list.",
+  start_date: "Enter a valid date.",
 };
 
 const isField = (name: string): name is keyof typeof FIELD_MESSAGES => name in FIELD_MESSAGES;
 
-/** Plain-language messages for a rejected save. `start_date_out_of_range` is the server's own code; 422 lists come from field validation. */
+/** Plain-language messages for a rejected save. `start_date_out_of_range` is the API's own code; 422 lists come from field validation. */
 export function saveErrors(error: unknown): FieldErrors {
-  if (!(error instanceof ApiError)) return { form: "The schedule could not be saved. Check the connection and try again." };
+  if (!(error instanceof ApiError)) return { form: "Couldn't save. Check your internet connection and try again." };
   if (error.detail === "start_date_out_of_range") return { start_date: "Pick a start date within one year of today." };
   if (error.status === 422 && Array.isArray(error.detail)) {
     const out: FieldErrors = {};
     for (const item of error.detail as { loc?: unknown[] }[]) {
       const field = String(item.loc?.at(-1) ?? "");
       if (isField(field)) out[field] = FIELD_MESSAGES[field];
-      else out.form = "The server did not accept these values.";
+      else out.form = "Some values weren't accepted. Check them and try again.";
     }
     return out;
   }
-  return { form: "The schedule could not be saved. Try again in a moment." };
+  return { form: "Couldn't save. Try again in a moment." };
 }

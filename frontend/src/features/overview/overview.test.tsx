@@ -13,78 +13,120 @@ function setup(o: Overview = overview(), cycles: CycleOut[] = [cycle()], setting
   return renderApp("/");
 }
 
+const status = () => screen.findByRole("region", { name: "Status" });
+const headline = (name: string) => screen.findByRole("heading", { level: 2, name });
+
 describe("overview states", () => {
   it("never run: says so, and shows empty states instead of blanks", async () => {
     setup(overview({ last_cycle: null, snapshot: {}, last_qbwc_contact: null, last_qbwc_contact_age_seconds: null }), []);
-    expect(await screen.findByText(/^No sync has run yet\./)).toBeInTheDocument();
-    expect(screen.getByText("No sync cycle has run yet.")).toBeInTheDocument();
-    expect(screen.getByText("Nothing has been read from QuickBooks yet.")).toBeInTheDocument();
-    expect(screen.getByText("Never connected")).toBeInTheDocument();
-    expect(screen.getByText("No real push has run yet.")).toBeInTheDocument();
-    expect(screen.getByText("Idle. Nothing is running.")).toBeInTheDocument();
+    expect(await headline("No syncs yet")).toBeInTheDocument();
+    expect(await screen.findByText("Each sync is listed here once it starts.")).toBeInTheDocument();
+    expect(screen.getByText("No QuickBooks data yet")).toBeInTheDocument();
+    expect(screen.getByText("Not set up")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
-  it("idle after a good sync: last finish, next run, recent contact, recent cycles link to the run", async () => {
+  it("after a good sync: headline, how long ago, the next sync, a connected pill and recent syncs", async () => {
     setup();
-    expect(await screen.findByText(/Last sync finished .*06:12.*, all done\. Next run Fri 02:00\./)).toBeInTheDocument();
-    expect(screen.getByText("Recent")).toBeInTheDocument();
-    const table = screen.getByRole("table", { name: "The five most recent sync cycles" });
-    expect(within(table).getAllByRole("link")[0]).toHaveAttribute("href", expect.stringMatching(/^\/runs\/1{8}-/));
+    expect(await headline("Up to date")).toBeInTheDocument();
+    const region = await status();
+    expect(region).toHaveTextContent(/Last sync .+\./);
+    expect(region).toHaveTextContent("Next sync Fri 02:00.");
+    expect(within(region).getByRole("link", { name: "Change schedule" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "Recent syncs" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["When", "Result", "Started by", "Details"]);
+    expect(within(table).getByText("Automatic")).toBeInTheDocument();
+    expect(within(table).getByRole("link")).toHaveAttribute("href", expect.stringMatching(/^\/runs\/1{8}-/));
   });
 
-  it("waiting for the Web Connector: plain sentence with its last contact", async () => {
+  it("a sync that sent nothing says why, with the catalog title", async () => {
+    setup(overview({ last_cycle: cycle({ status: "dry_run_only", reason: "writes_disabled" }) }));
+    // registered last, so it wins over the empty default catalog; the page has not fetched it yet
+    server.use(http.get("*/api/v1/reason-codes", () => HttpResponse.json({ writes_disabled: { title: "Sending is paused", explanation: "e", next_step: "n" } })));
+    expect(await headline("Preview: nothing sent")).toBeInTheDocument();
+    expect(await within(await status()).findByText(/^Sending is paused\. Last sync/)).toBeInTheDocument();
+  });
+
+  it.each([
+    [1, 2, "Last sync finished"],
+    [1, 1, "Up to date"],
+    [7, 5, "Up to date"],
+    [7, 8, "Last sync finished"],
+  ])("every %i day(s), a good sync %i day(s) ago reads as '%s'", async (everyDays, daysAgo, title) => {
+    const finished_at = new Date(Date.now() - daysAgo * DAY_MS).toISOString();
+    setup(overview({ last_cycle: cycle({ finished_at }), scheduler: { ...overview().scheduler, every_days: everyDays } }));
+    expect(await headline(title)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["aborted", "Last sync stopped", "Nothing was sent."],
+    ["failed", "Last sync failed", "Last sync"],
+    ["interrupted", "Last sync was interrupted", "The next sync starts fresh."],
+  ])("a %s sync reads as '%s'", async (state, title, detail) => {
+    setup(overview({ last_cycle: cycle({ status: state }) }));
+    expect(await headline(title)).toBeInTheDocument();
+    expect(await status()).toHaveTextContent(detail);
+  });
+
+  it("waiting for QuickBooks: plain sentence with its last connection", async () => {
     setup(
       overview({
         running_cycle: { id: cycle().id, since: new Date(Date.now() - 600_000).toISOString(), phase: "waiting_for_web_connector" },
         last_qbwc_contact_age_seconds: 840,
       }),
     );
-    expect(await screen.findByText("Waiting for the Web Connector. It last checked in 14 minutes ago; we can't hurry it.")).toBeInTheDocument();
-    expect(screen.getByText("Recent")).toBeInTheDocument(); // 14 minutes is still inside the 15-minute window
-    expect(screen.getByText("Waiting")).toBeInTheDocument();
+    expect(await headline("Waiting for QuickBooks")).toBeInTheDocument();
+    expect(await status()).toHaveTextContent("QuickBooks last connected 14 minutes ago. The sync continues the next time Web Connector connects");
+    expect(screen.getByText("Connected")).toBeInTheDocument(); // 14 minutes is still inside the 15-minute window
+    expect(screen.getByRole("link", { name: "View progress" })).toHaveAttribute("href", `/runs/${cycle().id}`);
+    expect(screen.getByRole("button", { name: "Sync now" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Check readiness" })).toBeDisabled();
   });
 
-  it("running: phase, per-entity progress from the running push, and a live region that announces the phase", async () => {
+  it("running: step, per-type progress from the running update, and a live region that announces the step", async () => {
     server.use(http.get("*/api/v1/push/runs/:id", () => HttpResponse.json(pushRun({ status: "running", finished_at: null }))));
     setup(overview({ running_push: { id: RUN_ID, since: new Date().toISOString(), phase: "step_started" } }));
-    expect(await screen.findByText("A push run is running: Sending a step.")).toBeInTheDocument();
-    expect(await screen.findByRole("progressbar", { name: "supplier progress" })).toHaveAttribute("aria-valuenow", "3");
-    expect(screen.getByRole("progressbar", { name: "product progress" })).toHaveAttribute("aria-valuemax", "8");
-    const live = screen.getAllByRole("status").find((el) => el.textContent === "Now: Sending a step");
+    expect(await headline("Updating StockTrim")).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar", { name: "Suppliers progress" })).toHaveAttribute("aria-valuenow", "3");
+    expect(screen.getByRole("progressbar", { name: "Products progress" })).toHaveAttribute("aria-valuemax", "8");
+    expect(screen.getByRole("link", { name: "View progress" })).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
+    const live = screen.getAllByRole("status").find((el) => el.textContent === "Now: Sending");
     expect(live).toHaveAttribute("aria-live", "polite");
   });
 
-  it("uses the API's phase_title for the running phase, and falls back to the local title when it is absent", async () => {
+  it("uses the API's phase_title for the running step, and falls back to the local title when it is absent", async () => {
     server.use(http.get("*/api/v1/push/runs/:id", () => HttpResponse.json(pushRun({ status: "running", finished_at: null }))));
     const running = { id: RUN_ID, since: new Date().toISOString(), phase: "step_started" };
     const first = setup(overview({ running_push: { ...running, phase_title: "Sending suppliers (server title)" } }));
-    expect(await screen.findByText("A push run is running: Sending suppliers (server title).")).toBeInTheDocument();
+    expect(await screen.findByText(/^Sending suppliers \(server title\)\. Started/)).toBeInTheDocument();
     first.unmount();
     setup(overview({ running_push: running }));
-    expect(await screen.findByText("A push run is running: Sending a step.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Sending\. Started/)).toBeInTheDocument();
   });
 
-  it("shows the last refused Web Connector login when there is one, and nothing when there is not", async () => {
+  it("says when Web Connector could not sign in, and nothing otherwise", async () => {
     const first = setup(overview({ last_qbwc_auth_refused: "2026-11-19T06:30:00Z" }));
-    expect(await screen.findByText(/login was refused/)).toBeInTheDocument();
+    expect(await screen.findByText(/Web Connector couldn't sign in/)).toBeInTheDocument();
     first.unmount();
     setup();
-    await screen.findByText("Web Connector");
-    expect(screen.queryByText(/login was refused/)).not.toBeInTheDocument();
+    await screen.findByText("QuickBooks connection");
+    expect(screen.queryByText(/couldn't sign in/)).not.toBeInTheDocument();
   });
 
-  it("stale snapshot: a table older than the schedule is flagged, a current one is not", async () => {
+  it("QuickBooks data details: closed by default, words instead of table names, out-of-date data flagged", async () => {
     setup(
       overview({
         snapshot: {
-          items: { synced_at_max: new Date(Date.now() - 5 * DAY_MS).toISOString(), records: 10 },
-          vendors: { synced_at_max: new Date().toISOString(), records: 3 },
+          ItemInventory: { synced_at_max: new Date(Date.now() - 5 * DAY_MS).toISOString(), records: 10 },
+          Vendor: { synced_at_max: new Date().toISOString(), records: 3 },
         },
       }),
     );
-    const table = await screen.findByRole("table", { name: "Freshness of each QuickBooks table" });
-    expect(within(within(table).getByRole("row", { name: /items/ })).getByText("Stale")).toBeInTheDocument();
-    expect(within(within(table).getByRole("row", { name: /vendors/ })).getByText("Current")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "When each type of QuickBooks data was last read" });
+    expect(table.closest("details")).not.toHaveAttribute("open");
+    expect(within(within(table).getByRole("row", { name: /Inventory items/ })).getByText("Out of date")).toBeInTheDocument();
+    expect(within(within(table).getByRole("row", { name: /Vendors/ })).getByText("Up to date")).toBeInTheDocument();
     expect(within(table).getAllByRole("columnheader")).toHaveLength(4);
   });
 
@@ -92,76 +134,50 @@ describe("overview states", () => {
     let fail = true;
     setup();
     server.use(http.get("*/api/v1/overview", () => (fail ? HttpResponse.json({ detail: "boom" }, { status: 500 }) : HttpResponse.json(overview()))));
-    expect(await screen.findByText("The overview could not be loaded.")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load this page.")).toBeInTheDocument();
     fail = false;
     await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText(/Last sync finished/)).toBeInTheDocument();
+    expect(await headline("Up to date")).toBeInTheDocument();
   });
 
   it("database down: says so first and does not pretend the data is current", async () => {
     setup(overview({ database: false }));
-    expect(await screen.findByText(/^The database is not answering/)).toBeInTheDocument();
-    expect(screen.getByText("The database is not reachable")).toBeInTheDocument();
-  });
-
-  it("scheduler off on the server: the ceiling is explained, with the stored schedule beside it", async () => {
-    setup(overview({ scheduler: { enabled: false, running: false, time: "02:00", every_days: 3, tz: "UTC", schedule_enabled: true, source: "database", next_run_at: null } }));
-    expect(await screen.findByText(/Automatic runs are switched off on the server\./)).toBeInTheDocument();
-    expect(screen.getByText("Off on the server (the ceiling)")).toBeInTheDocument();
-    expect(screen.getByText("Set in this app")).toBeInTheDocument();
-    expect(screen.getByText(/Every 3 days at/)).toBeInTheDocument();
+    expect(await headline("Status unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Some information is unavailable")).toBeInTheDocument();
   });
 
   it.each([
-    [60, "Recent"],
-    [20 * 60, "Late"],
-    [3 * 3600, "Silent"],
-  ])("Web Connector contact %i s ago reads as %s", async (age, word) => {
+    [{ enabled: false }, "Automatic syncs are turned off."],
+    [{ schedule_enabled: false }, "Automatic syncs are paused."],
+  ])("scheduler %o is explained", async (over, text) => {
+    setup(overview({ scheduler: { ...overview().scheduler, ...over } }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    [60, "Connected"],
+    [20 * 60, "Waiting"],
+    [3 * 3600, "Not connected"],
+  ])("a connection %i s ago reads as %s", async (age, word) => {
     setup(overview({ last_qbwc_contact: new Date(Date.now() - age * 1000).toISOString(), last_qbwc_contact_age_seconds: age }));
     expect(await screen.findByText(word)).toBeInTheDocument();
   });
 
-  it("writes off: one plain notice", async () => {
+  it("sending off: one plain notice", async () => {
     setup();
-    expect(await screen.findByText("Writes are switched off on the server, so runs plan the changes but send nothing.")).toBeInTheDocument();
+    expect(await screen.findByText("Sending to StockTrim is paused")).toBeInTheDocument();
   });
 
-  it("production with writes on: banner shown, no writes-off notice", async () => {
+  it("sending on: no paused notice", async () => {
     setup(overview(), [cycle()], { environment: "production", stocktrim_writes_enabled: true });
-    expect(await screen.findByText("PRODUCTION - writes go to the real StockTrim account")).toBeInTheDocument();
-    await screen.findByText(/Last sync finished/);
-    expect(screen.queryByText(/Writes are switched off/)).not.toBeInTheDocument();
+    await headline("Up to date");
+    expect(await screen.findByRole("button", { name: "Sync now" })).toBeEnabled();
+    expect(screen.queryByText("Sending to StockTrim is paused")).not.toBeInTheDocument();
   });
 
   it("times are shown in the schedule zone with UTC on hover", async () => {
     setup(overview(), [cycle()], { schedule: { enabled: true, every_days: 1, source: "database", time: "02:00", tz: "America/Chicago" } });
     const t = await screen.findAllByText(/19 Nov.*00:00/); // 06:00 UTC is 00:00 in Chicago (CST)
     expect(t[0]).toHaveAttribute("title", expect.stringContaining("06:00:00 UTC"));
-  });
-});
-
-describe("latest real push card", () => {
-  const run = (counts: Record<string, number>) => ({
-    run_id: RUN_ID,
-    status: "done",
-    dry_run: false,
-    started_at: "2026-11-17T15:06:00Z",
-    finished_at: "2026-11-17T15:07:00Z",
-    counts,
-  });
-
-  it("a run that sent nothing says so in its own sentence, apart from the link", async () => {
-    setup(overview({ last_real_push_run: run({}) }));
-    const sentence = await screen.findByText("No records needed sending in this run.");
-    const link = screen.getByRole("link", { name: "Open the run" });
-    expect(sentence).not.toContainElement(link);
-    expect(sentence.parentElement).not.toHaveTextContent(/noneOpen/);
-    expect(link.closest("div")).not.toBe(sentence.parentElement);
-  });
-
-  it("a run with counts shows them and no 'nothing sent' sentence", async () => {
-    setup(overview({ last_real_push_run: run({ done: 12 }) }));
-    expect(await screen.findByText("12")).toBeInTheDocument();
-    expect(screen.queryByText("No records needed sending in this run.")).not.toBeInTheDocument();
   });
 });

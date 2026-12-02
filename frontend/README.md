@@ -1,4 +1,4 @@
-# QuickBook admin UI (stages F1 to F5: shell, overview, runs, entries, operations, settings)
+# StockTrim Sync web UI (overview, history, issues, settings)
 
 React 19 + TypeScript (strict, no `any`) + Tailwind v4 + GSAP. Nothing needs a local Node install; everything runs through Docker.
 
@@ -15,7 +15,7 @@ docker run --rm -v "$PWD/frontend:/app" -v qb_web_nm:/app/node_modules -w /app n
 Vite dev server: `npm run dev` proxies `/api` to `VITE_API_PROXY` (default `https://caddy`, i.e. run it on the compose `edge` network).
 
 ## Layout
-`src/api` (openapi.json, generated schema.d.ts, client, in-memory session), `src/app` (shell, routes), `src/features/{auth,overview,runs,entries,operations,settings}`, `src/components` (Panel, StatusStamp, Loading, ErrorState, EmptyState, Mono, ...), `src/lib`, `src/styles/tokens.css`, `src/test`.
+`src/api` (openapi.json, generated schema.d.ts, client, in-memory session), `src/app` (shell, routes), `src/features/{auth,overview,runs,entries,operations,settings}`, `src/components` (Panel, StatusStamp, Disclosure, Loading, ErrorState, EmptyState, ...), `src/lib`, `src/styles/tokens.css`, `src/test`.
 
 ## API types
 `src/api/openapi.json` comes from the backend (public routes only):
@@ -29,8 +29,7 @@ Same-origin `/api/v1`. The access token lives in memory only (`src/api/session.t
 
 Login and refresh return `session_expires_at` (the absolute end of the 24 h session; a refresh never moves it). `features/auth/SessionEndNotice` shows a calm notice 5 minutes before it and signs the user out like any expiry at the end.
 
-## Screens (F2 to F4)
-`/` overview (one `GET /overview` plus the last 5 cycles and, while a push runs, its progress), `/runs` (cycles, `?view=push` for push runs, `Load more` uses the `before` cursor), `/runs/:cycleId` (phase ledger, outcome, progress, event log), `/runs/push/:runId` (a push run without a cycle). `/entries` (F4) lists the failed / skipped / excluded records of one push run. All state is in the URL query: `run` (default: the latest real run), repeatable `outcome` (default failed + skipped), `entity`, `code`, `q` (debounced 300 ms), `page` (50 rows), `entry` (the detail drawer). The API has no entry id, so an entry is `source|entity|key|code` (`features/entries/params.ts`). CSV export fetches through the authenticated client and saves a Blob. Read-only: cancel and resume are CLI-only, so the pages show the command to copy. Run one test file: `docker compose -f docker-compose.yml -f compose.dev.yml --profile test run --rm test-web npx vitest run src/features/runs`.
+## Screens
+`/` overview (`GET /overview`, the last 5 cycles and, while a push runs, its progress; "Sync now" = `POST /scheduler/run-now` behind a confirm dialog, 202 goes to `/runs/<cycle_id>`, 409 `cycle_running` and 403 `scheduler_disabled` shown calmly; "Check readiness" = `POST /preflight` in a drawer, read-only, run only on request). `/runs` is History (cycles, `?view=push` for push runs, "Show more" uses the `before` cursor), `/runs/:cycleId` (steps, result, progress, activity log), `/runs/push/:runId` (one push run). `/entries` is Issues: the failed / skipped / excluded records of one push run. All state is in the URL query: `run` (default: the latest real run), repeatable `outcome` (default failed + skipped), `entity`, `code`, `q` (debounced 300 ms), `page` (50 rows), `entry` (the detail drawer). The API has no entry id, so an entry is `source|entity|key|code` (`features/entries/params.ts`). CSV export fetches through the authenticated client and saves a Blob. `/settings` holds the schedule (`GET/PUT /schedule`; Save only when dirty and valid, errors mapped from the 422 body by `features/operations/scheduleForm.ts`), users, and a read-only view of `GET /settings`; `/operations` redirects there. Cancel and resume are CLI-only, so the commands sit in a closed "Details for support". `ApiError.detail` carries the server's error detail (a code, or the 422 field list). Writes and the scheduler are server flags: the pages explain them, never change them. Wording rules: `DESIGN.md`.
 
-## Operations and Settings (F5)
-`/operations`: schedule (`GET/PUT /schedule`; one `ScheduleForm` draft, Save only when dirty and valid, errors mapped from the 422 body by `features/operations/scheduleForm.ts`), "Run sync now" (`POST /scheduler/run-now`, confirm `Dialog`, 202 goes to `/runs/<cycle_id>`, 409 `cycle_running` and 403 `scheduler_disabled` shown calmly), pre-flight (`POST /preflight` with the default options, read-only, report from codes and counts only) and a note with the CLI-only commands from `backend/README.md`. `/settings` is a read-only view of `GET /settings`. `ApiError.detail` carries the server's error detail (a code, or the 422 field list). Writes and the scheduler are server flags: the pages explain them, never change them.
+Run one test file: `docker compose -f docker-compose.yml -f compose.dev.yml --profile test run --rm test-web npx vitest run src/features/runs`.

@@ -1,48 +1,57 @@
 import { CircleAlert, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { EventOut } from "../../api/types";
-import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
-import { Mono } from "../../components/Mono";
+import { SEGMENT_TRACK, segmentClass } from "../../components/segment";
 import { DataTable, Td, Th } from "../../components/Table";
 import { Time } from "../../components/Time";
 import { ICON_SIZE } from "../../lib/icons";
+import { humanize, typeLabel } from "../../lib/labels";
 import { Counts } from "./Counts";
 
-const LEVELS = ["all", "info", "warning", "error"] as const;
-type Filter = (typeof LEVELS)[number];
+const FILTERS = [
+  { value: "all", label: "All" },
+  { value: "info", label: "Info" },
+  { value: "warning", label: "Warnings" },
+  { value: "error", label: "Errors" },
+] as const;
+type Filter = (typeof FILTERS)[number]["value"];
 
 const LEVEL: Record<string, { icon: LucideIcon; classes: string }> = {
-  info: { icon: Info, classes: "text-running" },
-  warning: { icon: TriangleAlert, classes: "text-aborted" },
-  error: { icon: CircleAlert, classes: "text-failed" },
+  info: { icon: Info, classes: "text-info" },
+  warning: { icon: TriangleAlert, classes: "text-warning" },
+  error: { icon: CircleAlert, classes: "text-danger" },
 };
 
-/** Events, newest first, with a level filter. An unknown level is shown as its own word and counts under "all" only. */
+/** Activity, newest first, with a level filter. An unknown level is named by its own word and counts under "All" only. */
 export function EventLog({ events }: { events: EventOut[] }) {
   const [filter, setFilter] = useState<Filter>("all");
   const shown = events.filter((e) => filter === "all" || e.level === filter).sort((a, b) => b.id - a.id);
   return (
     <div className="space-y-3">
-      <div role="group" aria-label="Filter events by level" className="flex flex-wrap gap-2">
-        {LEVELS.map((l) => (
-          <Button key={l} variant={filter === l ? "primary" : "secondary"} aria-pressed={filter === l} onClick={() => setFilter(l)}>
-            {l === "all" ? "All" : l.charAt(0).toUpperCase() + l.slice(1)}
-          </Button>
+      <div role="group" aria-label="Filter activity" className={SEGMENT_TRACK}>
+        {FILTERS.map((f) => (
+          <button key={f.value} type="button" className={segmentClass(filter === f.value)} aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
+            {f.label}
+          </button>
         ))}
       </div>
       {shown.length === 0 ? (
-        <EmptyState title={events.length === 0 ? "No events were recorded." : `No ${filter} events.`} hint={events.length === 0 ? "Events are kept for the history retention period, then removed." : undefined} />
+        events.length === 0 ? (
+          <EmptyState title="No activity recorded" hint="Older activity is removed automatically." />
+        ) : (
+          <EmptyState title="Nothing to show for this filter" />
+        )
       ) : (
-        <DataTable caption="Run events, newest first">
+        <DataTable caption="Activity, newest first">
           <thead>
             <tr>
               <Th>Time</Th>
-              <Th>Level</Th>
-              <Th>Event</Th>
-              <Th>Entity</Th>
-              <Th>Counts</Th>
-              <Th>By</Th>
+              <Th>
+                <span className="sr-only">Level</span>
+              </Th>
+              <Th>What happened</Th>
+              <Th>Records</Th>
             </tr>
           </thead>
           <tbody>
@@ -54,19 +63,15 @@ export function EventLog({ events }: { events: EventOut[] }) {
                   <Td>
                     <Time at={e.at} format="clock" />
                   </Td>
-                  <Td>
-                    <span className={`inline-flex items-center gap-1 font-semibold uppercase ${lv?.classes ?? "text-ink-muted"}`}>
-                      <Icon size={ICON_SIZE} aria-hidden="true" />
-                      {e.level}
-                    </span>
+                  <Td className={lv?.classes ?? "text-ink-muted"}>
+                    <Icon size={ICON_SIZE} aria-hidden="true" />
+                    <span className="sr-only">{humanize(e.level)}</span>
                   </Td>
-                  <Td>
-                    <div>{e.title}</div>
-                    <Mono className="text-ink-muted">{e.code}</Mono>
+                  <Td className="min-w-48">
+                    {e.title}
+                    {e.entity && <span className="text-ink-muted"> · {typeLabel(e.entity)}</span>}
                   </Td>
-                  <Td>{e.entity ? <Mono>{e.entity}</Mono> : null}</Td>
                   <Td>{e.counts ? <Counts counts={e.counts} /> : null}</Td>
-                  <Td>{e.actor ? <Mono>{e.actor}</Mono> : null}</Td>
                 </tr>
               );
             })}

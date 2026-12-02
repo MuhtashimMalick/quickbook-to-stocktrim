@@ -12,7 +12,7 @@ describe("RouteErrorBoundary", () => {
         <Broken />
       </RouteErrorBoundary>,
     );
-    expect(await screen.findByText("The app was updated or a page failed to load.")).toBeInTheDocument();
+    expect(await screen.findByText("Reload the page to continue.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
     vi.restoreAllMocks();
   });

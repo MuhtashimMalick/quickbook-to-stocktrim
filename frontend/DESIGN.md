@@ -1,19 +1,39 @@
-# Design decisions: "Dispatch Ledger" (light theme only)
+# Design decisions: "Daylight" (light theme only)
 
-Warm paper, ruled hairlines, rectangular status stamps, serif display headings, mono identifiers.
-All values live in `src/styles/tokens.css` (Tailwind v4 `@theme`); components use only token utilities.
+A calm, roomy operations app: white cards on a cool grey canvas, one brand green, sentence-case status pills, and one plain headline that says how things are. All values live in `src/styles/tokens.css` (Tailwind v4 `@theme`); components use only token utilities.
 
-- Colour: paper `#F6F3EC`, sheet `#FFFDF8`, rule `#DDD6C6`, ink `#1D1B16`, ink-muted `#5E5A4E`, accent (fletch green) `#1F5C4A`, hazard `#E0A100`.
-- Status (text/tint): done, failed, skipped, excluded, running, aborted, dry-run (dashed border), interrupted, cancelled, partial (done with failures), unknown. `lib/status.ts` maps the API's status strings; `StatusStamp` takes an optional `label` (e.g. Late, Stale) that keeps the icon and colour. A status always shows icon + word + colour (`StatusStamp`).
-- Type: Newsreader 600 (headings and the QuickBook wordmark only), IBM Plex Sans (UI, 15 px body, 13 px tables), IBM Plex Mono with tabular numbers (`Mono`) for ids, counts, times. Self-hosted via @fontsource, latin subsets only.
-- Shape: 4 px spacing scale, radii 2/4 px, no card shadows (rules + paper/sheet contrast); only overlays use `shadow-overlay`. 36 px rows (`h-row`). Lucide icons at 16 px.
-- Environment: TEST = thin accent top rule + `TEST` tag. PRODUCTION = ink banner with hazard stripes and a warmer paper (`[data-env="production"]`). The writes chip (solid/dashed) reads GET /settings.
-- Motion (GSAP, `src/lib/motion.ts`): route enter = fade + 8 px rise, 0.25 s, stagger 0.05. Registered inside `gsap.matchMedia()` for `prefers-reduced-motion: no-preference`, so reduced motion shows the final state at once. No loops.
-  Also: progress-bar fill tweens `scaleX` (0.4 s) and a status change gives the stamp a 0.2 s "press" (scale 1.15 to 1); both are inside `gsap.matchMedia()`, and reduced motion jumps to the final state.
-- Accessibility: skip link, landmarks, one h1 per page, 2 px accent focus ring, polite live region (`LiveRegion`) announcing the page on navigation, login error receives focus.
-- Data and time (F2/F3): TanStack Query hooks live in `features/*/api.ts` with keys in `api/queryKeys.ts`. `usePollInterval` polls every 2 s while a cycle or push run is running, every 30 s otherwise, and not at all while the tab is hidden; three failed refreshes in a row flag the page as no longer live (`FreshnessNote`). Events load incrementally (`after_id`, deduplicated). All times use Intl in the schedule's time zone (browser zone until /settings loads) with the UTC instant in the `title`; relative times use `Intl.RelativeTimeFormat`.
-- Read-only screens: the API offers no cancel/resume/push over the web, so the UI explains and shows the exact CLI command (`CopyCommand`). Web Connector contact: recent under 15 min, late under 2 h, silent after, never connected when null (`features/overview/status.ts`).
-- Entries (F4): sticky filter bar (outcome chips = icon + word + live count, a check mark when on), 36 px rows, identifier as a real button in mono with the QuickBooks name below. The detail is a Radix Dialog drawer (`components/Drawer`, 520 px token `container-drawer`): in 0.22 s, out 0.15 s (`useDrawerMotion`, inside `gsap.matchMedia()`; reduced motion is instant), focus returns to the row last viewed. No polling here: refetch on window focus, plus every 30 s while the selected run is running.
-- Guard: `src/test/tokens.test.ts` fails on raw hex/rgb colours, arbitrary px/rem sizes or inline styles in component sources.
-- Dialogs and scroll lock: Radix locks body scroll by injecting a `<style>`, which the CSP (`style-src 'self'`) blocks. `index.css` carries the same rule for `body[data-scroll-locked]` plus `scrollbar-gutter: stable`. One CSP console line per dialog open is expected and accepted.
-- Forms and operations (F5): `Field`/`Select` take `hint` and `error` (linked with aria-describedby, error is `role="alert"`, border turns `failed`). `Switch` is a native checkbox with `role="switch"` and an ON/OFF word; `RadioGroup` is a fieldset + legend of native radios drawn as one ruled segmented control (checked = accent fill). `Dialog` is the small centred sibling of `Drawer` (Radix, no motion, `returnFocus` because Radix only restores focus to a Dialog.Trigger). `DefList` for read-only settings. Save feedback is inline (`role="status"`), never a toast. A calm `Notice` explains server-side switches (scheduler ceiling, production plan-only, writes off) instead of an error.
+Not allowed: gradients, glass effects, indigo or purple accents, icon-in-a-coloured-square feature grids, emoji, oversized radii, tiles of big numbers for their own sake.
+
+## Tokens
+- Surfaces: canvas `#F6F7F9`, surface `#FFFFFF`, subtle `#F1F3F6` (row hover, segmented track), line `#E4E7EC`, line-strong `#CDD2DA` (secondary buttons), control `#868F9E` (input and switch edges, 3:1 on white).
+- Ink: `#14181F`, muted `#5B6472`. Accent (fletch green): `#1F6B52`, hover `#185A44`, soft `#E8F3EE`.
+- Status pairs (text on soft): success, danger, warning, info, neutral, violet (only "Left out"). Warning and neutral text are a shade darker (`#995800`, `#545D6B`) so they keep 4.5:1 on every surface.
+- Type: IBM Plex Sans only (self-hosted latin subsets): xs 12, sm 13 (tables, meta), base 14, heading 16/600, title 24/600, display 28/600 (overview headline only). Numbers and times use `tabular-nums`. Plex Mono only for SKUs, QuickBooks IDs and support codes.
+- Shape: radius 6 (controls), 8 (notices, menus), 12 (cards, dialog, drawer); pills are full. `shadow-card` on cards, `shadow-overlay` on overlays. 4 px spacing; controls 36 px, table rows 44 px, header 56 px; page 1120 px.
+
+## Components
+`Panel` (card with title and actions), `Disclosure` (native `<details>`), `SupportDetails` (the only place for codes and commands), `Button`/`ButtonLink` (primary, secondary, ghost), `segment.ts` (one pill style for view switches, radio groups and filters), `Pill` (shared rounded label), `StatusStamp` (a status as a pill: icon + word + colour; `statusMeta.ts`, API strings mapped in `lib/status.ts`), `Facts`/`DefList`, `DataTable`, `Field`/`Select`/`Switch`/`RadioGroup`, `Dialog`, `Drawer`, `Notice`, `ErrorState`, `EmptyState`.
+Raw API values become words in `lib/labels.ts` only. The product name and optional support contact are in `lib/app.ts` (`index.html` repeats the name for first paint).
+
+## Screens
+Overview answers "is everything all right?": a status card (headline, Sync now, Check readiness, next sync), the QuickBooks connection, recent syncs, and the data details behind a disclosure. History lists syncs and StockTrim updates. Issues lists records that were not sent. Settings holds the schedule, users and the closed technical details. Navigation: Overview, History, Issues, Settings. The header shows a pill only for a test account or paused sending.
+
+## Voice
+1. Speak to the reader as "you". Never "we/us/our", never "the client", "this tool" or "the application". The product is "the sync".
+2. Glossary: cycle is a **sync**; push run is a **StockTrim update**; dry run is a **preview**; entries are **issues** (one is a **record**); entity is **type**; pre-flight is a **readiness check**; writes on/off is **sending** on/paused; scheduler is **automatic syncs**; snapshot is **QuickBooks data**; excluded is **left out**; aborted is **stopped**; key/ListID is **name / QuickBooks ID**; the Web Connector **connects**.
+3. No env var names, commands, HTTP codes, UUIDs or internal codes in body text; they live in "Details for support" (the update ID is under "More details").
+4. Every problem says what to do. If only support can act, say "Contact support".
+5. Short sentence case, contractions allowed, errors read "Couldn't ..." plus the next step. No uppercase emphasis.
+6. No narration of internals, and no promises the backend does not keep.
+7. Relative times for recency, absolute times for schedules.
+
+## Motion (GSAP, `src/lib/motion.ts`)
+Route enter: fade with a 6 px rise, 0.2 s, stagger 0.04. Progress bars tween `scaleX` (0.4 s). Drawer in 0.22 s, out 0.15 s. All inside `gsap.matchMedia()`; reduced motion shows the final state at once. CSS transitions carry the `motion-safe:` prefix. No loops.
+
+## Behaviour
+- Accessibility: skip link, landmarks, one h1 per page, 2 px accent focus ring, polite live region on navigation, login error receives focus.
+- Data and time: TanStack Query hooks live in `features/*/api.ts`. Polls every 2 s while something runs, 30 s otherwise, never while the tab is hidden; after three failed refreshes `FreshnessNote` warns (it renders nothing while current). Times use Intl in the schedule's time zone with the UTC instant in `title`.
+- Safety: "Sync now" always confirms and, when sending is on, names the StockTrim account and host. The readiness check runs only on "Run check". Resume and cancel are not offered in the browser. Web Connector contact: connected under 15 min, waiting under 2 h, not connected after.
+- Issues: filter state lives in the URL; the drawer returns focus to the row last viewed. The Reason list is narrowed from the update's `error_codes` and loaded rows; with left-out records shown it offers the whole catalog (the API has no facet yet).
+- Guard: `src/test/tokens.test.ts` fails on raw colours, arbitrary px/rem sizes or inline styles in component sources.
+- CSP is `style-src 'self'`: no inline styles or libraries that inject `<style>`. Radix scroll lock is replaced by the `body[data-scroll-locked]` rule; one CSP console line per dialog open is expected.

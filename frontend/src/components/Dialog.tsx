@@ -2,12 +2,13 @@ import * as Radix from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../lib/icons";
+import { ICON_BUTTON } from "./buttonClass";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description: string;
+  description?: string;
   /** Element to focus after closing (Radix only restores focus to a Dialog.Trigger, and this dialog is opened from a plain button). */
   returnFocus?: () => HTMLElement | null;
   children: ReactNode;
@@ -18,8 +19,9 @@ export function Dialog({ open, onOpenChange, title, description, returnFocus, ch
   return (
     <Radix.Root open={open} onOpenChange={onOpenChange}>
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-30 bg-ink/40" />
+        <Radix.Overlay className="fixed inset-0 z-30 bg-ink/30" />
         <Radix.Content
+          {...(description ? {} : { "aria-describedby": undefined })}
           onCloseAutoFocus={(event) => {
             const target = returnFocus?.();
             if (target) {
@@ -27,17 +29,18 @@ export function Dialog({ open, onOpenChange, title, description, returnFocus, ch
               target.focus();
             }
           }}
-          className="fixed left-1/2 top-1/2 z-40 max-h-screen w-full max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-rule bg-sheet shadow-overlay">
-          <div className="flex items-start justify-between gap-3 border-b border-rule px-4 py-3">
+          className="fixed inset-x-4 top-1/2 z-40 mx-auto max-h-dvh max-w-md -translate-y-1/2 overflow-y-auto rounded-lg bg-surface p-5 shadow-overlay"
+        >
+          <div className="mb-3 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <Radix.Title className="font-display text-heading font-semibold">{title}</Radix.Title>
-              <Radix.Description className="text-ink-muted">{description}</Radix.Description>
+              <Radix.Title className="text-heading">{title}</Radix.Title>
+              {description && <Radix.Description className="text-ink-muted">{description}</Radix.Description>}
             </div>
-            <Radix.Close aria-label="Close" className="inline-flex size-row shrink-0 cursor-pointer items-center justify-center rounded-md border border-rule bg-sheet hover:border-ink">
+            <Radix.Close aria-label="Close" className={`${ICON_BUTTON} -mr-2 -mt-1.5`}>
               <X size={ICON_SIZE} aria-hidden="true" />
             </Radix.Close>
           </div>
-          <div className="space-y-4 p-4">{children}</div>
+          <div className="space-y-4">{children}</div>
         </Radix.Content>
       </Radix.Portal>
     </Radix.Root>

@@ -17,14 +17,14 @@ import { useSaveSchedule, useSchedule } from "./api";
 import { FREQUENCIES, isDirty, saveErrors, timeZones, toBody, toForm, validate, type FieldErrors, type ScheduleForm } from "./scheduleForm";
 
 function NextRuns({ schedule }: { schedule: ScheduleOut }) {
-  if (!schedule.enabled) return <span className="font-medium">paused</span>;
-  if (schedule.next_runs.length === 0) return <span>none planned</span>;
+  if (!schedule.enabled) return <span className="font-medium">Paused</span>;
+  if (schedule.next_runs.length === 0) return <span>None scheduled</span>;
   return (
     <>
       {schedule.next_runs.map((r, i) => (
         <span key={r.utc}>
-          {i > 0 && ", "}
-          <time dateTime={r.utc} title={formatUtc(r.utc)} className="font-mono tabular-nums">
+          {i > 0 && ",\u00a0"}
+          <time dateTime={r.utc} title={formatUtc(r.utc)} className="font-medium tabular-nums">
             {formatDateTime(r.utc, schedule.tz)}
           </time>
         </span>
@@ -39,12 +39,14 @@ function CeilingNotices({ schedule }: { schedule: ScheduleOut }) {
   return (
     <>
       {!schedule.ceiling_enabled && (
-        <Notice tone="neutral" icon={Power} title="Automatic runs are switched off on the server (SCHEDULER_ENABLED).">
-          <p>You can still save a schedule; it will apply when the server enables the scheduler.</p>
+        <Notice tone="neutral" icon={Power} title="Automatic syncs are turned off by support">
+          <p>You can still save a schedule. It takes effect once support turns automatic syncs on.</p>
         </Notice>
       )}
       {production && !schedule.allow_production && (
-        <Notice tone="warn" icon={ShieldAlert} title="Production runs will only plan (dry-run) until the server allows them." />
+        <Notice tone="warn" icon={ShieldAlert} title="Scheduled syncs only check for now">
+          <p>Scheduled syncs check your data but won't change StockTrim until support turns sending on.</p>
+        </Notice>
       )}
     </>
   );
@@ -82,19 +84,19 @@ function ScheduleEditor({ schedule }: { schedule: ScheduleOut }) {
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       <CeilingNotices schedule={schedule} />
-      <Switch label="Automatic sync" checked={form.enabled} onChange={(e) => edit({ enabled: e.target.checked })} hint="When off, nothing runs on its own; you can still run a sync by hand." />
+      <Switch label="Sync automatically" checked={form.enabled} onChange={(e) => edit({ enabled: e.target.checked })} hint="When off, syncs only run when you click Sync now." />
       <RadioGroup legend="How often" options={FREQUENCIES} value={form.every_days} onChange={(every_days) => edit({ every_days })} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-[1fr_2fr]">
         <Field
-          label="Time of day (24 h)"
+          label="Time"
           value={form.time}
           onChange={(e) => edit({ time: e.target.value.trim() })}
           inputMode="numeric"
           autoComplete="off"
           maxLength={5}
-          className="font-mono"
+          className="tabular-nums"
           error={invalid.time ?? errors.time}
-          hint="HH:MM, for example 02:00."
+          hint="24-hour, for example 02:00"
         />
         <Select label="Time zone" value={form.tz} onChange={(e) => edit({ tz: e.target.value })} error={errors.tz}>
           {timeZones(schedule.tz).map((z) => (
@@ -106,48 +108,44 @@ function ScheduleEditor({ schedule }: { schedule: ScheduleOut }) {
       </div>
       {form.every_days !== 1 && (
         <Field
-          label="Start date (optional)"
+          label="Starting from (optional)"
           type="date"
           value={form.start_date}
           onChange={(e) => edit({ start_date: e.target.value })}
-          className="sm:max-w-xs"
+          className="sm:max-w-60"
           error={errors.start_date}
-          hint="The first run is the next slot on or after this date; later runs follow every N days from it"
+          hint="The first sync runs on or after this date."
         />
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      {errors.form && <ErrorState title="Not saved" message={errors.form} />}
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={!dirty || Object.keys(invalid).length > 0 || save.isPending}>
-          {save.isPending ? "Saving…" : "Save schedule"}
+          {save.isPending ? "Saving…" : "Save"}
         </Button>
         {dirty && (
           <Button
-            variant="secondary"
+            variant="ghost"
             onClick={() => {
               setDraft(null);
               setErrors({});
             }}
           >
-            Discard changes
+            Discard
           </Button>
         )}
       </div>
-      {errors.form && <ErrorState title="Not saved" message={errors.form} />}
-      <div role="status" aria-live="polite" className="space-y-1">
-        <p>
-          {saved && <span className="font-semibold">Saved. </span>}
-          Next runs{dirty ? " (saved schedule)" : ""}: <NextRuns schedule={shown} />
+      <div className="space-y-1 border-t border-line pt-4">
+        <p role="status" aria-live="polite">
+          {saved && <span className="font-semibold text-success">Saved. </span>}
+          Next syncs{dirty ? " (current schedule)" : ""}: <NextRuns schedule={shown} />
         </p>
-      </div>
-      <p className="border-t border-rule pt-3 text-table text-ink-muted">
-        Source: {schedule.source === "database" ? "saved in the database" : "server default from the environment"}
         {schedule.updated_at && (
-          <>
-            . Last changed <Time at={schedule.updated_at} />
-            {schedule.updated_by && ` by ${schedule.updated_by}`}
-          </>
+          <p className="text-sm text-ink-muted">
+            Last changed <Time at={schedule.updated_at} />
+            {schedule.updated_by && ` by ${schedule.updated_by}`}.
+          </p>
         )}
-        .
-      </p>
+      </div>
     </form>
   );
 }
@@ -157,7 +155,7 @@ export function SchedulePanel() {
   return (
     <Panel title="Schedule">
       {q.isPending && <Loading label="Loading the schedule" />}
-      {q.isError && <ErrorState message="The schedule could not be loaded." onRetry={() => void q.refetch()} />}
+      {q.isError && !q.data && <ErrorState message="Couldn't load the schedule." onRetry={() => void q.refetch()} />}
       {q.data && <ScheduleEditor schedule={q.data} />}
     </Panel>
   );

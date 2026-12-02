@@ -3,25 +3,30 @@ import { Navigate, useSearchParams } from "react-router";
 import { Loading } from "../../components/Loading";
 import { Button } from "../../components/Button";
 import { Field } from "../../components/Field";
+import { Brand } from "../../components/Brand";
+import { APP_NAME } from "../../lib/app";
 import { safeNext } from "../../lib/safeNext";
 import { useAuth, type LoginResult } from "./AuthProvider";
 
 export const LOGIN_MESSAGES = {
-  invalid: "Invalid credentials, or too many attempts: wait 15 minutes",
-  error: "Could not reach the server. Check your connection and try again.",
-  expired: "You are signed out. Sign in again.",
+  invalid: "Wrong username or password. If you've tried several times, wait 15 minutes.",
+  error: "Couldn't connect. Check your internet connection and try again.",
+  expired: "Your session ended. Please sign in again.",
 } as const;
 
 function messageFor(result: Extract<LoginResult, { ok: false }>): string {
   if (result.kind === "rate_limited") {
     return result.retryAfter === undefined
-      ? "Too many requests. Wait a moment and try again."
-      : `Too many requests. Try again in ${result.retryAfter} seconds.`;
+      ? "Too many attempts. Try again in a moment."
+      : `Too many attempts. Try again in ${result.retryAfter} seconds.`;
   }
   return LOGIN_MESSAGES[result.kind];
 }
 
 export function LoginPage() {
+  useEffect(() => {
+    document.title = `Sign in · ${APP_NAME}`;
+  }, []);
   const { state, expired, login } = useAuth();
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -47,20 +52,15 @@ export function LoginPage() {
   }
 
   return (
-    <main id="main" className="mx-auto grid min-h-screen max-w-login items-center gap-10 px-6 md:grid-cols-[1fr_380px]">
-      <div className="hidden md:block">
-        <p className="font-mono text-table uppercase tracking-widest text-ink-muted">Dispatch ledger</p>
-        <p className="mt-3 font-display text-title font-semibold">QuickBook</p>
-        <p className="mt-3 max-w-md text-ink-muted">
-          Review what was read from QuickBooks, what was planned for StockTrim and what was sent.
-        </p>
+    <main id="main" className="mx-auto flex min-h-screen max-w-login flex-col justify-center gap-6 px-4 py-10">
+      <div className="flex justify-center">
+        <Brand />
       </div>
-      <form onSubmit={onSubmit} className="border border-rule bg-sheet p-6" noValidate>
-        <p className="font-mono text-table uppercase tracking-widest text-ink-muted md:hidden">QuickBook</p>
-        <h1 className="text-heading">Sign in</h1>
-        {expired && !error && <p className="mt-3 text-ink-muted">{LOGIN_MESSAGES.expired}</p>}
+      <form onSubmit={onSubmit} className="rounded-lg border border-line bg-surface p-6 shadow-card" noValidate>
+        <h1 className="text-title">Sign in</h1>
+        {expired && !error && <p className="mt-2 text-ink-muted">{LOGIN_MESSAGES.expired}</p>}
         {error && (
-          <p ref={errorRef} tabIndex={-1} role="alert" className="mt-3 border-l-2 border-failed bg-failed-tint px-3 py-2 text-failed">
+          <p ref={errorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md bg-danger-soft px-4 py-3 text-danger">
             {error}
           </p>
         )}

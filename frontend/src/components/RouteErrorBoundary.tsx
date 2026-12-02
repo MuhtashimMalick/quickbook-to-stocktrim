@@ -15,8 +15,8 @@ class Boundary extends Component<{ children: ReactNode }, State> {
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="mx-auto max-w-page px-6 py-8">
-        <ErrorState title="Page could not be shown" message="The app was updated or a page failed to load." onRetry={() => window.location.reload()} retryLabel="Reload" />
+      <div className="mx-auto max-w-page px-4 py-8 sm:px-6">
+        <ErrorState message="Reload the page to continue." onRetry={() => window.location.reload()} retryLabel="Reload" />
       </div>
     );
   }

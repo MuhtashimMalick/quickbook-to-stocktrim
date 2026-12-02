@@ -12,8 +12,8 @@ interface Opts {
   catalog?: Record<string, ReasonOut>;
 }
 
-/** The Operations screen with the handlers it reads on load (schedule, overview, settings, catalog); tests add their POST/PUT handlers first. */
-export function openOperations(o: Opts = {}) {
+/** A screen with the handlers it reads on load (schedule, overview, settings, catalog); tests add their POST/PUT handlers first. */
+function open(path: string, o: Opts) {
   server.use(
     http.get("*/api/v1/schedule", () => HttpResponse.json(o.schedule ?? scheduleOut())),
     http.get("*/api/v1/reason-codes", () => HttpResponse.json(o.catalog ?? {})),
@@ -21,5 +21,9 @@ export function openOperations(o: Opts = {}) {
     ...liveData(o.overview ?? overview()),
     ...signedIn(o.settings),
   );
-  return renderApp("/operations");
+  return renderApp(path);
 }
+
+/** The overview, with syncing allowed unless the test says otherwise. */
+export const openOverview = (o: Opts = {}) => open("/", o);
+export const openSettings = (o: Opts = {}) => open("/settings", o);

@@ -6,7 +6,7 @@ export function ProgressBar({ value, max, label }: { value: number; max: number;
   const fill = useRef<HTMLDivElement>(null);
   useProgressTween(fill, max > 0 ? Math.min(1, value / max) : 0);
   return (
-    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} className="h-2 overflow-hidden rounded-sm bg-rule">
+    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} className="h-2 overflow-hidden rounded-full bg-subtle">
       <div ref={fill} className="h-full origin-left bg-accent" />
     </div>
   );

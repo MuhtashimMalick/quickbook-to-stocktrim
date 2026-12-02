@@ -1,4 +1,5 @@
 import type { EventOut } from "../../api/types";
+import { humanize, typeLabel } from "../../lib/labels";
 
 export type StepState = "done" | "current" | "pending" | "failed" | "skipped";
 
@@ -14,15 +15,15 @@ export interface LedgerStep {
 
 /** The known cycle phases, in order. Titles are the catalog titles; the API's own title wins once the event has been seen. */
 const CYCLE_PHASES = [
-  { code: "cycle_started", title: "Cycle started" },
-  { code: "reads_queued", title: "QuickBooks reads queued" },
-  { code: "waiting_for_web_connector", title: "Waiting for the Web Connector", optional: true },
-  { code: "reads_done", title: "QuickBooks reads finished" },
-  { code: "snapshot_fresh", title: "QuickBooks data is current" },
-  { code: "dry_run_planned", title: "Changes planned" },
+  { code: "cycle_started", title: "Sync started" },
+  { code: "reads_queued", title: "Requested data from QuickBooks" },
+  { code: "waiting_for_web_connector", title: "Waiting for QuickBooks", optional: true },
+  { code: "reads_done", title: "Received QuickBooks data" },
+  { code: "snapshot_fresh", title: "QuickBooks data is up to date" },
+  { code: "dry_run_planned", title: "Changes worked out" },
   { code: "safety_checks", title: "Safety checks" },
-  { code: "real_run_started", title: "Sending started" },
-  { code: "cycle_finished", title: "Cycle finished" },
+  { code: "real_run_started", title: "Sending to StockTrim" },
+  { code: "cycle_finished", title: "Sync finished" },
 ] as const;
 
 /** Titles for phase codes (the overview only has the code of the newest event). */
@@ -31,8 +32,8 @@ export function phaseTitle(code: string | null | undefined): string {
   if (code.startsWith("check_failed")) return "A safety check failed";
   const known = CYCLE_PHASES.find((p) => p.code === code);
   if (known) return known.title;
-  const extra: Record<string, string> = { run_started: "Push run started", step_started: "Sending a step", step_finished: "Step finished", run_finished: "Push run finished" };
-  return extra[code] ?? code.replaceAll("_", " ");
+  const extra: Record<string, string> = { run_started: "Update started", step_started: "Sending", step_finished: "Step finished", run_finished: "Update finished" };
+  return extra[code] ?? humanize(code);
 }
 
 const FAILING_CYCLE = ["aborted", "failed", "interrupted"];
@@ -44,7 +45,7 @@ function stepRows(events: EventOut[], ended: boolean, failedEnd: boolean): Ledge
     if (e.code !== "step_started" && e.code !== "step_finished") continue;
     const name = e.entity ?? "step";
     const finished = e.code === "step_finished";
-    const row = rows.get(name) ?? { id: `step:${name}`, title: `Step: ${name}`, state: "current" as StepState, at: e.at, nested: true };
+    const row = rows.get(name) ?? { id: `step:${name}`, title: e.entity ? typeLabel(e.entity) : "Step", state: "current" as StepState, at: e.at, nested: true };
     if (finished) Object.assign(row, { state: "done", at: e.at, counts: e.counts });
     rows.set(name, row);
   }
@@ -52,8 +53,8 @@ function stepRows(events: EventOut[], ended: boolean, failedEnd: boolean): Ledge
 }
 
 /**
- * The vertical ledger of a cycle. Order is fixed (it does not depend on the order events arrive in);
- * unknown event codes are ignored here and still appear in the event log.
+ * The vertical list of steps of a sync. Order is fixed (it does not depend on the order events arrive in);
+ * unknown event codes are ignored here and still appear in the activity log.
  */
 export function cycleLedger(events: EventOut[], cycleStatus: string, reasonTitle?: string): LedgerStep[] {
   const seen = new Map<string, EventOut>();
@@ -90,7 +91,7 @@ export function cycleLedger(events: EventOut[], cycleStatus: string, reasonTitle
   return steps.map((s, i) => {
     if (s.state !== "pending") return s;
     if (s.id === "real_run_started" && cycleStatus === "dry_run_only") return { ...s, state: "skipped", note: reasonTitle ?? "Not sent" };
-    if (failedEnd && !stopped && i === firstOpen) return { ...s, state: "failed", note: reasonTitle ?? "The cycle stopped here" };
+    if (failedEnd && !stopped && i === firstOpen) return { ...s, state: "failed", note: reasonTitle ?? "Stopped here" };
     return { ...s, state: "skipped", note: "Not reached" };
   });
 }
@@ -105,9 +106,9 @@ export function runLedger(events: EventOut[], runStatus: string): LedgerStep[] {
   const end = seen.get("run_finished");
   const rows = stepRows(events, ended, failedEnd);
   const steps: LedgerStep[] = [
-    { id: "run_started", title: start?.title ?? "Run started", state: start ? "done" : "pending", at: start?.at },
+    { id: "run_started", title: start?.title ?? "Started", state: start ? "done" : "pending", at: start?.at },
     ...rows,
-    { id: "run_finished", title: end?.title ?? "Run finished", state: end ? "done" : "pending", at: end?.at, counts: end?.counts },
+    { id: "run_finished", title: end?.title ?? "Finished", state: end ? "done" : "pending", at: end?.at, counts: end?.counts },
   ];
   if (!ended) {
     const open = steps.findIndex((s) => s.state === "pending");

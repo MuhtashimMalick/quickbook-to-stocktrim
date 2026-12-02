@@ -1,60 +1,48 @@
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import type { Finding, PreflightReport } from "../../api/types";
+import type { PreflightReport } from "../../api/types";
 import { Button } from "../../components/Button";
+import { Disclosure } from "../../components/Disclosure";
 import { Mono } from "../../components/Mono";
 import { Notice } from "../../components/Notice";
 import { StatusStamp } from "../../components/StatusStamp";
+import { SupportDetails } from "../../components/SupportDetails";
 import { DataTable, RowTh, Td, Th } from "../../components/Table";
+import { plural, typeLabel } from "../../lib/labels";
 import { formatDuration } from "../../lib/time";
 import { useReasonCodes } from "../runs/api";
+import { orderFindings, type Row } from "./findings";
 
 const COLLAPSED = 5;
 
-export interface Row {
-  finding: Finding;
-  blocking: boolean;
-}
-
-/** Blocking findings first, then warnings; the API's order is kept inside each group. */
-export const orderFindings = (v: PreflightReport["verdict"]): Row[] => [
-  ...v.blocking.map((finding) => ({ finding, blocking: true })),
-  ...v.warnings.map((finding) => ({ finding, blocking: false })),
-];
+/** Yes-or-no results: their count (1, or a number of steps) does not count records. See backend `preflight/report.py`. */
+const FLAGS = new Set([
+  "qb_snapshot_empty",
+  "stocktrim_skipped",
+  "stocktrim_not_configured",
+  "stocktrim_unreachable_or_bad_credentials",
+  "stocktrim_suppliers_not_checked",
+  "sales_orders_not_checked",
+  "stocktrim_incomplete",
+]);
 
 function FindingItem({ row }: { row: Row }) {
   const { data } = useReasonCodes();
   const reason = data?.[row.finding.code];
-  const detail = Object.entries(row.finding.detail ?? {});
   return (
-    <li className="space-y-1 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusStamp status={row.blocking ? "failed" : "aborted"} label={row.blocking ? "Blocking" : "Warning"} />
-        <span className="font-semibold">{reason?.title ?? row.finding.code}</span>
-        {reason && <Mono className="text-table text-ink-muted">{row.finding.code}</Mono>}
-        <span className="text-ink-muted">
-          Count <Mono>{row.finding.count}</Mono>
-        </span>
+    <li className="space-y-1 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <StatusStamp status={row.blocking ? "failed" : "aborted"} label={row.blocking ? "Must fix" : "Warning"} />
+        {!FLAGS.has(row.finding.code) && <span className="text-sm text-ink-muted">{plural(row.finding.count, "record")}</span>}
       </div>
+      <p className="font-semibold">{reason?.title ?? "Something needs attention"}</p>
       {reason ? (
         <>
           <p>{reason.explanation}</p>
-          <p className="text-ink-muted">Next: {reason.next_step}</p>
+          <p className="text-ink-muted">What to do: {reason.next_step}</p>
         </>
       ) : (
-        <p className="text-ink-muted">This code has no description yet. Give it to support as shown.</p>
-      )}
-      {detail.length > 0 && (
-        <p className="text-table text-ink-muted">
-          {detail.map(([key, n], i) => (
-            <span key={key}>
-              {i > 0 && ", "}
-              <Mono>
-                {key}: {n}
-              </Mono>
-            </span>
-          ))}
-        </p>
+        <p className="text-ink-muted">Contact support and mention code {row.finding.code}.</p>
       )}
     </li>
   );
@@ -65,7 +53,7 @@ function Findings({ rows }: { rows: Row[] }) {
   const shown = all ? rows : rows.slice(0, COLLAPSED);
   return (
     <div>
-      <ul className="divide-y divide-rule border-y border-rule" aria-label="Findings, blocking first">
+      <ul className="divide-y divide-line border-y border-line" aria-label="Results, must-fix first">
         {shown.map((row) => (
           <FindingItem key={`${row.blocking}-${row.finding.code}`} row={row} />
         ))}
@@ -84,58 +72,75 @@ const ENTITIES = ["products", "suppliers", "customers"] as const;
 export function PreflightReportView({ report }: { report: PreflightReport }) {
   const rows = orderFindings(report.verdict);
   const { quickbooks, stocktrim, plan, verdict } = report;
+  const checked = stocktrim.status === "ok";
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <StatusStamp status={verdict.ok_to_push ? "done" : "failed"} label={verdict.ok_to_push ? "OK to push" : "Blocked"} />
+        <StatusStamp status={verdict.ok_to_push ? "done" : "failed"} label={verdict.ok_to_push ? "Ready" : "Not ready"} />
         <span>
-          {verdict.blocking.length} blocking, {verdict.warnings.length} {verdict.warnings.length === 1 ? "warning" : "warnings"}.
+          {verdict.blocking.length} to fix, {plural(verdict.warnings.length, "warning")}.
         </span>
       </div>
-      {stocktrim.status !== "ok" && (
-        <Notice tone="warn" icon={TriangleAlert} title="The StockTrim part of the check did not finish.">
-          <p>
-            Status <Mono>{stocktrim.status}</Mono>
-            {stocktrim.error && (
-              <>
-                , code <Mono>{stocktrim.error}</Mono>
-              </>
-            )}
-            .
-          </p>
+      {!checked && (
+        <Notice tone="warn" icon={TriangleAlert} title="Couldn't check StockTrim">
+          <p>{stocktrim.status === "not_configured" ? "Contact support." : "Try again in a few minutes. If it keeps happening, contact support."}</p>
         </Notice>
       )}
-      {rows.length === 0 ? <p>No findings. Everything the check looks at is in order.</p> : <Findings rows={rows} />}
-      <DataTable caption="QuickBooks records by entity">
-        <thead>
-          <tr>
-            <Th>Entity</Th>
-            <Th align="right">Read</Th>
-            <Th align="right">Ready</Th>
-            <Th align="right">Set aside</Th>
-            <Th align="right">Unreadable</Th>
-            <Th align="right">Warnings</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {ENTITIES.map((name) => {
-            const c = quickbooks.entities[name];
-            return (
-              <tr key={name}>
-                <RowTh>{name[0]?.toUpperCase() + name.slice(1)}</RowTh>
-                {[c.parsed, c.ok, c.quarantined, c.parse_errors, c.warnings].map((n, i) => (
-                  <Td key={i} align="right">
-                    <Mono>{n}</Mono>
-                  </Td>
-                ))}
+      {rows.length > 0 ? <Findings rows={rows} /> : checked && <p>Everything looks good.</p>}
+      <Disclosure variant="plain" summary="Show details">
+        <div className="space-y-3">
+          <DataTable caption="QuickBooks records by type">
+            <thead>
+              <tr>
+                <Th>Type</Th>
+                <Th align="right">Read</Th>
+                <Th align="right">Ready to send</Th>
+                <Th align="right">Held back</Th>
+                <Th align="right">Couldn't read</Th>
+                <Th align="right">Warnings</Th>
               </tr>
-            );
-          })}
-        </tbody>
-      </DataTable>
-      <p className="text-ink-muted">
-        A later push would make at most <Mono>{plan.total_calls}</Mono> calls, about <Mono>{formatDuration(plan.eta_seconds * 1000)}</Mono> at <Mono>{plan.rps}</Mono> requests per second.
-      </p>
+            </thead>
+            <tbody>
+              {ENTITIES.map((name) => {
+                const c = quickbooks.entities[name];
+                return (
+                  <tr key={name}>
+                    <RowTh>{typeLabel(name)}</RowTh>
+                    {[c.parsed, c.ok, c.quarantined, c.parse_errors, c.warnings].map((n, i) => (
+                      <Td key={i} align="right">
+                        {n.toLocaleString("en-GB")}
+                      </Td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </DataTable>
+          {/* an upper bound: it counts sending every record, not only what changed */}
+          <p className="text-ink-muted">Sending every product, supplier, customer and assembly line would take at most about {formatDuration(plan.eta_seconds * 1000)}.</p>
+        </div>
+      </Disclosure>
+      {(rows.length > 0 || !checked) && (
+        <SupportDetails>
+          <ul className="space-y-1 text-xs">
+            {!checked && (
+              <li>
+                <Mono>
+                  StockTrim: {stocktrim.status}
+                  {stocktrim.error ? ` ${stocktrim.error}` : ""}
+                </Mono>
+              </li>
+            )}
+            {rows.map(({ finding, blocking }) => (
+              <li key={`${blocking}-${finding.code}`}>
+                <Mono className="break-all">
+                  {[finding.code, ...Object.entries(finding.detail ?? {}).map(([key, n]) => `${key}: ${n}`)].join(", ")}
+                </Mono>
+              </li>
+            ))}
+          </ul>
+        </SupportDetails>
+      )}
     </div>
   );
 }

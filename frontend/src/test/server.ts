@@ -2,7 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { components } from "../api/schema";
 import type { CycleOut, Overview } from "../api/types";
-import { cycle, overview } from "./fixtures";
+import { cycle, overview, scheduleOut } from "./fixtures";
 
 type TokenOut = components["schemas"]["TokenOut"];
 type MeOut = components["schemas"]["MeOut"];
@@ -40,11 +40,12 @@ export const settings = (over: Partial<SettingsOut> = {}): SettingsOut => ({
 
 export const unauthorized = (detail: string) => HttpResponse.json({ detail }, { status: 401 });
 
-/** What the overview and runs screens read on load: idle overview, one cycle, an empty reason catalog. */
+/** What the screens read on load: idle overview, one sync, the schedule, an empty reason catalog. */
 export const liveData = (o: Overview = overview(), cycles: CycleOut[] = [cycle()]) => [
   http.get("*/api/v1/overview", () => HttpResponse.json(o)),
   http.get("*/api/v1/cycles", () => HttpResponse.json(cycles)),
   http.get("*/api/v1/reason-codes", () => HttpResponse.json({})),
+  http.get("*/api/v1/schedule", () => HttpResponse.json(scheduleOut())),
 ];
 
 /** Handlers for a signed-in session (refresh, me, settings, and the data the landing pages read). */

@@ -3,12 +3,12 @@ export function FieldMessages({ id, hint, error }: { id: string; hint?: string; 
   return (
     <>
       {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-table text-ink-muted">
+        <p id={`${id}-hint`} className="mt-1 text-sm text-ink-muted">
           {hint}
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} role="alert" className="mt-1 text-table font-medium text-failed">
+        <p id={`${id}-error`} role="alert" className="mt-1 text-sm font-medium text-danger">
           {error}
         </p>
       )}

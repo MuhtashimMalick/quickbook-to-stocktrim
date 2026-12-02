@@ -1,46 +1,49 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../test/render";
 import { http, HttpResponse, liveData, me, server, signedIn, token } from "../test/server";
 
+const header = () => within(screen.getByRole("banner"));
+
 describe("app shell", () => {
-  it("renders landmarks, a skip link and one h1", async () => {
+  it("renders landmarks, a skip link, four sections and one h1", async () => {
     server.use(...signedIn());
     renderApp("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("banner")).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveAttribute("id", "main");
-    expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link")).toHaveLength(5);
+    const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual(["Overview", "History", "Issues", "Settings"]);
+    expect(links[0]).toHaveAttribute("aria-current", "page");
+    expect(header().getByText("StockTrim Sync")).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("Overview · StockTrim Sync"));
     expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute("href", "#main");
   });
 
-  it("shows the production banner and an ENABLED writes chip from /settings", async () => {
+  it("a live account that sends shows no extra label at all", async () => {
     server.use(...signedIn({ environment: "production", stocktrim_writes_enabled: true }));
     renderApp("/");
-    expect(await screen.findByText("PRODUCTION - writes go to the real StockTrim account")).toBeInTheDocument();
-    expect(screen.getByText("Writes: ENABLED")).toBeInTheDocument();
-    expect(screen.getAllByText("(set on the server)").length).toBeGreaterThan(0);
+    await screen.findByRole("button", { name: /ada/ });
+    await screen.findByRole("button", { name: "Sync now" });
+    expect(header().queryByText("Test account")).not.toBeInTheDocument();
+    expect(header().queryByText("Sending paused")).not.toBeInTheDocument();
   });
 
-  it("shows a TEST tag, no banner and a DISABLED chip in the test environment", async () => {
+  it("a test account with sending off says both", async () => {
     server.use(...signedIn());
     renderApp("/");
-    expect(await screen.findByText("Writes: DISABLED (dry-run only)")).toBeInTheDocument();
-    expect(screen.getByText("TEST")).toBeInTheDocument();
-    expect(screen.queryByText(/PRODUCTION/)).not.toBeInTheDocument();
-    expect(await screen.findByText(/Writes are switched off on the server/)).toBeInTheDocument();
+    expect(await screen.findByText("Test account")).toBeInTheDocument();
+    expect(header().getByText("Sending paused")).toBeInTheDocument();
   });
 
-  it("shows a 404 page inside the shell", async () => {
-    server.use(...signedIn());
-    renderApp("/nowhere");
-    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  it("treats anything that is not exactly 'test' as the live account", async () => {
+    server.use(...signedIn({ environment: "staging" as "test" }));
+    renderApp("/");
+    expect(await screen.findByText("Sending paused")).toBeInTheDocument();
+    expect(screen.queryByText("Test account")).not.toBeInTheDocument();
   });
-});
 
-describe("environment fails safe", () => {
-  it("shows 'Environment: unknown' and no TEST rule when /settings fails", async () => {
+  it("claims nothing when the settings cannot be loaded, and says so", async () => {
     server.use(
       http.post("*/api/v1/auth/refresh", () => HttpResponse.json(token("t1"))),
       http.get("*/api/v1/auth/me", () => HttpResponse.json(me())),
@@ -48,15 +51,23 @@ describe("environment fails safe", () => {
       ...liveData(),
     );
     renderApp("/");
-    expect(await screen.findByText("Environment: unknown")).toBeInTheDocument();
-    expect(screen.queryByText("TEST")).not.toBeInTheDocument();
-    expect(screen.getByRole("banner").className).not.toContain("border-t-accent");
-    expect(await screen.findByRole("alert")).toHaveTextContent("The server settings could not be loaded.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load settings.");
+    expect(header().queryByText("Test account")).not.toBeInTheDocument();
+    expect(header().queryByText("Sending paused")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sync now" })).toBeDisabled();
   });
 
-  it("treats anything that is not exactly 'test' as production", async () => {
-    server.use(...signedIn({ environment: "staging" as "test" }));
-    renderApp("/");
-    expect(await screen.findByText("PRODUCTION - writes go to the real StockTrim account")).toBeInTheDocument();
+  it("sends the old operations address to settings", async () => {
+    server.use(...signedIn());
+    renderApp("/operations");
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("/settings");
+  });
+
+  it("shows a 404 page inside the shell", async () => {
+    server.use(...signedIn());
+    renderApp("/nowhere");
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to overview" })).toHaveAttribute("href", "/");
   });
 });

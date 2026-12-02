@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@
 import { useEffect, useRef } from "react";
 import { api, unwrap } from "../../api/client";
 import { keys, type EventScope } from "../../api/queryKeys";
+import { humanize } from "../../lib/labels";
 import type { CycleDetail, CycleOut, EventOut, PushRunOut, RunListItem } from "../../api/types";
 import { usePollInterval } from "../../lib/polling";
 import { isUuid } from "../../lib/uuid";
@@ -20,10 +21,10 @@ export function useReasonCodes() {
   });
 }
 
-/** Title for a reason or status code; falls back to the raw code so an unknown one is still visible. */
+/** Title for a reason or status code; an unknown one reads as words until the catalog knows it. */
 export function useReasonTitle(): (code: string | null | undefined) => string {
   const { data } = useReasonCodes();
-  return (code) => (code ? (data?.[code]?.title ?? code) : "");
+  return (code) => (code ? (data?.[code]?.title ?? humanize(code)) : "");
 }
 
 export function useRecentCycles(limit: number, live: boolean) {
@@ -35,7 +36,7 @@ export function useRecentCycles(limit: number, live: boolean) {
   });
 }
 
-/** Cycles newest first; "Load more" passes the id of the last row as the `before` cursor. */
+/** Cycles newest first; "Show more" passes the id of the last row as the `before` cursor. */
 export function useCycleList() {
   const refetchInterval = usePollInterval<InfiniteData<CycleOut[]>>((d) => d?.pages[0]?.some(isRunning) ?? false);
   return useInfiniteQuery({

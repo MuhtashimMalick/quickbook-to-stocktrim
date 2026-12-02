@@ -30,10 +30,10 @@ function openCycle(detail: CycleDetail, events: EventOut[] = []) {
 }
 
 const ABORTED_EVENTS = [
-  event({ code: "cycle_started", title: "Cycle started" }),
-  event({ code: "reads_queued", title: "QuickBooks reads queued" }),
-  event({ code: "waiting_for_web_connector", title: "Waiting for the Web Connector", level: "warning" }),
-  event({ code: "cycle_finished", title: "Cycle finished", level: "error" }),
+  event({ code: "cycle_started", title: "Sync started" }),
+  event({ code: "reads_queued", title: "Requested data from QuickBooks" }),
+  event({ code: "waiting_for_web_connector", title: "Waiting for QuickBooks", level: "warning" }),
+  event({ code: "cycle_finished", title: "Sync finished", level: "error" }),
 ];
 
 describe("cycles list", () => {
@@ -50,32 +50,45 @@ describe("cycles list", () => {
       ...signedIn(),
     );
     renderApp("/runs");
-    const table = await screen.findByRole("table", { name: "Sync cycles, newest first" });
+    const table = await screen.findByRole("table", { name: "Syncs, newest first" });
     expect(within(table).getAllByRole("row")).toHaveLength(26);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Load more" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Show more" }));
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(28));
     expect(seen).toEqual([null, cycleId(76)]);
-    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
   });
 
-  it("has an empty state and tabs for push runs", async () => {
+  it("has an empty state and a switch to StockTrim updates", async () => {
     server.use(http.get("*/api/v1/cycles", () => HttpResponse.json([])), ...signedIn());
     renderApp("/runs");
-    expect(await screen.findByText("No sync cycle has run yet.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Sync cycles" })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText("No syncs yet")).toBeInTheDocument();
+    const views = screen.getByRole("navigation", { name: "History views" });
+    expect(within(views).getByRole("link", { name: "Syncs" })).toHaveAttribute("aria-current", "page");
+    expect(within(views).getByRole("link", { name: "StockTrim updates" })).toHaveAttribute("href", "/runs?view=push");
   });
 
-  it("shows push runs with the dry-run stamp beside the status and who requested them", async () => {
-    const runs: RunListItem[] = [runItem({ dry_run: true, mode: "sync", requested_by: "cli", counts: { done: 0, pending: 12 } })];
+  it("shows updates in words, a preview as one pill", async () => {
+    const runs: RunListItem[] = [runItem({ dry_run: true, mode: "sync", requested_by: "admin-cli", counts: { done: 0, pending: 12 } })];
     server.use(http.get("*/api/v1/push/runs", () => HttpResponse.json(runs)), ...signedIn());
     renderApp("/runs?view=push");
-    const table = await screen.findByRole("table", { name: "Push runs, newest first" });
-    expect(within(table).getByText("Dry run")).toBeInTheDocument();
-    expect(within(table).getByText("cli")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "StockTrim updates, newest first" });
+    expect(within(table).getByText("Preview")).toBeInTheDocument();
+    expect(within(table).queryByText("Done")).not.toBeInTheDocument();
+    expect(within(table).getByText("Changes only")).toBeInTheDocument();
+    expect(within(table).getByText("Support")).toBeInTheDocument();
+    expect(table).toHaveTextContent("Waiting 12");
     expect(within(table).getByRole("link")).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
   });
 
-  it("an a11y smoke: one h1, scoped headers, and the h1 takes focus after navigating to a run", async () => {
+  it("a preview that failed still says it failed", async () => {
+    server.use(http.get("*/api/v1/push/runs", () => HttpResponse.json([runItem({ dry_run: true, status: "failed" })])), ...signedIn());
+    renderApp("/runs?view=push");
+    const table = await screen.findByRole("table", { name: "StockTrim updates, newest first" });
+    expect(within(table).getByText("Failed")).toBeInTheDocument();
+    expect(within(table).getByText("Preview")).toBeInTheDocument();
+  });
+
+  it("an a11y smoke: one h1, scoped headers, and the h1 takes focus after navigating to a sync", async () => {
     server.use(
       http.get("*/api/v1/cycles", () => HttpResponse.json([cycle()])),
       http.get("*/api/v1/cycles/:id", () => HttpResponse.json(cycleDetail())),
@@ -87,159 +100,176 @@ describe("cycles list", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     within(table).getAllByRole("columnheader").forEach((th) => expect(th).toHaveAttribute("scope", "col"));
     await userEvent.setup().click(within(table).getAllByRole("link")[0]!);
-    const h1 = await screen.findByRole("heading", { level: 1, name: "Sync cycle" });
+    const h1 = await screen.findByRole("heading", { level: 1, name: "Sync details" });
     await waitFor(() => expect(h1).toHaveFocus());
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 });
 
-describe("cycle detail", () => {
-  it("builds the phase ledger in order from events (unknown codes tolerated) and lists every event in the log", async () => {
-    const events = [...ABORTED_EVENTS, event({ code: "from_the_future", title: "From the future" })].reverse(); // arrives scrambled
+const card = async (title: string) => (await screen.findByRole("heading", { name: title })).closest("section") as HTMLElement;
+const log = () => screen.findByRole("table", { name: "Activity, newest first" });
+
+describe("sync detail", () => {
+  it("builds the steps in order from events (unknown codes tolerated) and lists every event in the closed activity log", async () => {
+    const events = [...ABORTED_EVENTS, event({ code: "from_the_future", title: "From the future", entity: "sales_order_line" })].reverse(); // arrives scrambled
     openCycle(cycleDetail({ status: "aborted", reason: "read_timeout", wrote_to_stocktrim: "no", push_run: null, push_run_id: null }), events.map((e, i) => ({ ...e, id: i + 1 })));
-    const ledger = await screen.findByRole("list", { name: "Phases of this cycle" });
-    await waitFor(() => expect(within(ledger).getByText("Waiting for the Web Connector")).toBeInTheDocument());
-    const text = within(ledger).getAllByRole("listitem").map((li) => li.textContent ?? "");
+    const steps = await screen.findByRole("list", { name: "Steps of this sync" });
+    await waitFor(() => expect(within(steps).getByText("Waiting for QuickBooks")).toBeInTheDocument());
+    const text = within(steps).getAllByRole("listitem").map((li) => li.textContent ?? "");
     const at = (t: string) => text.findIndex((x) => x.includes(t));
-    expect(at("Cycle started")).toBeLessThan(at("QuickBooks reads queued"));
-    expect(at("QuickBooks reads queued")).toBeLessThan(at("Waiting for the Web Connector"));
-    expect(at("Waiting for the Web Connector")).toBeLessThan(at("QuickBooks reads finished"));
-    expect(within(ledger).getByText("QuickBooks reads finished").closest("li")).toHaveTextContent("Stopped here");
+    expect(at("Sync started")).toBeLessThan(at("Requested data from QuickBooks"));
+    expect(at("Requested data from QuickBooks")).toBeLessThan(at("Waiting for QuickBooks"));
+    expect(at("Waiting for QuickBooks")).toBeLessThan(at("Received QuickBooks data"));
+    expect(within(steps).getByText("Received QuickBooks data").closest("li")).toHaveTextContent("Stopped here");
     expect(text.join(" ")).not.toContain("From the future");
-    const log = screen.getByRole("table", { name: "Run events, newest first" });
-    expect(within(log).getByText("From the future")).toBeInTheDocument();
-    expect(within(log).getByText("from_the_future")).toBeInTheDocument();
+    const table = await log();
+    expect(table.closest("details")).not.toHaveAttribute("open");
+    expect(within(table).getByText("From the future")).toHaveTextContent("Sales orders");
+    expect(table).not.toHaveTextContent(/from_the_future|sales_order_line/);
   });
 
-  it("aborted: reason code, catalog explanation and next step, and that nothing was written", async () => {
+  it("stopped: catalog explanation and what to do, nothing changed, the code only for support", async () => {
     openCycle(
       cycleDetail({
         status: "aborted",
         reason: "read_timeout",
-        reason_info: { title: "QuickBooks did not answer in time", explanation: "The reads did not finish within the limit.", next_step: "Check the Web Connector on the client's PC." },
+        reason_info: { title: "QuickBooks did not answer in time", explanation: "The data did not arrive in time.", next_step: "Check Web Connector." },
         wrote_to_stocktrim: "no",
         push_run: null,
         push_run_id: null,
       }),
     );
-    const outcome = (await screen.findByRole("heading", { name: "Outcome" })).closest("section") as HTMLElement;
-    expect(within(outcome).getByText("read_timeout")).toBeInTheDocument();
-    expect(within(outcome).getByText("QuickBooks did not answer in time")).toBeInTheDocument();
-    expect(within(outcome).getByText("The reads did not finish within the limit.")).toBeInTheDocument();
-    expect(within(outcome).getByText(/Check the Web Connector/)).toBeInTheDocument();
-    expect(within(outcome).getByText("Nothing was written to StockTrim.")).toBeInTheDocument();
+    const why = await card("What happened");
+    expect(within(why).getByText("QuickBooks did not answer in time")).toBeInTheDocument();
+    expect(within(why).getByText("The data did not arrive in time.")).toBeInTheDocument();
+    expect(within(why).getByText(/Check Web Connector/)).toBeInTheDocument();
+    const support = within(why).getByText("read_timeout").closest("details") as HTMLElement;
+    expect(support).toHaveTextContent("Details for support");
+    expect(support).not.toHaveAttribute("open");
+    expect(screen.getByText("Nothing was changed in StockTrim.")).toBeInTheDocument();
   });
 
-  it("dry_run_only: checked and planned, nothing written, with the catalog reason", async () => {
+  it("preview only: nothing changed, with the catalog reason", async () => {
     openCycle(
       cycleDetail({
         status: "dry_run_only",
         reason: "writes_disabled",
-        reason_info: { title: "Sending is switched off", explanation: "Everything was checked.", next_step: "Enable writes on the server to send." },
+        reason_info: { title: "Sending is paused", explanation: "Everything was checked.", next_step: "Contact support." },
         wrote_to_stocktrim: "no",
         push_run: pushRun({ dry_run: true }),
       }),
     );
-    expect(await screen.findByText("Nothing was written to StockTrim.")).toBeInTheDocument();
-    const outcome = screen.getByRole("heading", { name: "Outcome" }).closest("section") as HTMLElement;
-    expect(within(outcome).getByText("writes_disabled")).toBeInTheDocument();
-    expect(within(outcome).getByText("Sending is switched off")).toBeInTheDocument();
-    expect(screen.getAllByText("Dry run").length).toBeGreaterThan(0);
+    expect(await screen.findByText("Nothing was changed in StockTrim.")).toBeInTheDocument();
+    expect(within(await card("What happened")).getByText("Everything was checked.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Send the remaining records")).not.toBeInTheDocument();
   });
 
-  it("failed after sending: says records WERE written, and offers the resume command", async () => {
+  it("failed after sending: says records WERE updated, and keeps the command inside the support details", async () => {
     openCycle(cycleDetail({ status: "failed", reason: "push_done_with_failures", wrote_to_stocktrim: "yes", push_run: pushRun({ status: "done_with_failures" }) }));
-    expect(await screen.findByText(/Changes were sent to StockTrim/)).toBeInTheDocument();
-    expect(screen.queryByText("Nothing was written to StockTrim.")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Command to resume the push run")).toHaveTextContent(`/push/runs/${RUN_ID}/resume`);
+    expect(await screen.findByText("8 records updated in StockTrim.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing was changed in StockTrim.")).not.toBeInTheDocument();
+    const command = screen.getByLabelText("Send the remaining records");
+    expect(command).toHaveTextContent(`/push/runs/${RUN_ID}/resume`);
+    expect(command.closest("details")).not.toHaveAttribute("open");
   });
 
-  it("unknown outcome: says it is not certain (never 'nothing was written') and links to the failed entries of the run", async () => {
+  it("unknown outcome: not certain (never 'nothing changed'), no promise of success, and a link to the failed records", async () => {
     openCycle(cycleDetail({ status: "failed", reason: "push_done_with_failures", wrote_to_stocktrim: "unknown", push_run: pushRun({ status: "done_with_failures" }) }));
-    const line = (await screen.findByText(/not certain whether StockTrim applied some records/)).closest("p") as HTMLElement;
-    expect(line).toHaveTextContent("their calls ended without a clear answer");
-    expect(within(line).getByRole("link", { name: "Entries" })).toHaveAttribute("href", `/entries?run=${RUN_ID}&outcome=failed`);
-    expect(screen.queryByText("Nothing was written to StockTrim.")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Changes were sent/)).not.toBeInTheDocument();
+    const line = (await screen.findByText(/may not have reached StockTrim/)).closest("p") as HTMLElement;
+    expect(line).toHaveTextContent("They will be tried again. If a later sync stops because StockTrim has records from somewhere else, contact support.");
+    expect(within(line).getByRole("link", { name: "See issues" })).toHaveAttribute("href", `/entries?run=${RUN_ID}&outcome=failed`);
+    expect(screen.queryByText("Nothing was changed in StockTrim.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/updated in StockTrim/)).not.toBeInTheDocument();
   });
 
-  it("interrupted: an explanation and the exact CLI command, no resume button", async () => {
+  it("interrupted: a plain explanation, the command for support, no resume button", async () => {
     openCycle(cycleDetail({ status: "interrupted", reason: "restart", wrote_to_stocktrim: "yes", push_run: pushRun({ status: "interrupted" }) }));
-    expect(await screen.findByText("This cycle was interrupted")).toBeInTheDocument();
-    expect(screen.getByLabelText("Command to resume the push run")).toHaveTextContent("docker compose exec -T app python -m app.cli POST /push/runs/");
-    expect(screen.queryByRole("button", { name: /resume/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy command" })).toBeInTheDocument();
+    expect(await screen.findByText("This sync was interrupted")).toBeInTheDocument();
+    expect(screen.getByLabelText("Send the remaining records")).toHaveTextContent("docker compose exec -T app python -m app.cli POST /push/runs/");
+    expect(screen.queryByRole("button", { name: /resume|remaining/i })).not.toBeInTheDocument();
   });
 
-  it("done: links to the entries of its push run", async () => {
+  it("done: says so, links to its issues and its update", async () => {
     openCycle(cycleDetail());
-    const link = await screen.findByRole("link", { name: "View entries" });
-    expect(link).toHaveAttribute("href", `/entries?run=${RUN_ID}`);
-    expect(screen.getByText(/Changes were sent to StockTrim/).closest("p")).toHaveTextContent("Changes were sent to StockTrim (8 records).");
+    expect(await screen.findByRole("link", { name: "View issues" })).toHaveAttribute("href", `/entries?run=${RUN_ID}`);
+    expect(screen.getByRole("link", { name: "View StockTrim update" })).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
+    expect(screen.getByText("Every step completed.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "What happened" })).not.toBeInTheDocument();
+    expect(screen.getByRole("main")).not.toHaveTextContent(RUN_ID.slice(0, 8));
   });
 
-  it("running: no outcome panel yet, per-entity progress, and live updates keep the page in its final state with reduced motion", async () => {
+  it("running: no result line yet, per-type progress and the time left", async () => {
     openCycle(cycleDetail({ status: "running", finished_at: null, push_run: pushRun({ status: "running", eta_seconds: 90 }) }), [event({ code: "cycle_started" })]);
-    expect(await screen.findByRole("progressbar", { name: "product progress" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Outcome" })).not.toBeInTheDocument();
-    expect(screen.getByText(/About 1m 30s left/)).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar", { name: "Products progress" })).toBeInTheDocument();
+    expect(screen.queryByText(/in StockTrim\./)).not.toBeInTheDocument();
+    expect(screen.getByText("About 1m 30s left.")).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
-  it("an unknown cycle (404) shows a not-found page, an invalid id too", async () => {
+  it("an unknown sync (404) shows a not-found page", async () => {
     server.use(http.get("*/api/v1/cycles/:id", () => HttpResponse.json({ detail: "cycle_not_found" }, { status: 404 })), ...signedIn());
     renderApp(`/runs/${CYCLE_ID}`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Sync cycle not found" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to Runs" })).toHaveAttribute("href", "/runs");
+    expect(await screen.findByRole("heading", { level: 1, name: "Sync not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to history" })).toHaveAttribute("href", "/runs");
   });
 
-  it("filters the event log by level", async () => {
+  it("filters the activity log by level", async () => {
     openCycle(cycleDetail({ status: "aborted", reason: "read_timeout", push_run: null, push_run_id: null, wrote_to_stocktrim: "no" }), ABORTED_EVENTS.map((e, i) => ({ ...e, id: i + 1 })));
     const user = userEvent.setup();
-    const log = await screen.findByRole("table", { name: "Run events, newest first" });
-    expect(within(log).getAllByRole("row")).toHaveLength(5);
-    await user.click(screen.getByRole("button", { name: "Warning" }));
-    expect(within(screen.getByRole("table", { name: "Run events, newest first" })).getAllByRole("row")).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Error" }));
-    expect(within(screen.getByRole("table", { name: "Run events, newest first" })).getByText("Cycle finished")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Error" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(await log()).getAllByRole("row")).toHaveLength(5);
+    await user.click(screen.getByText("Activity log"));
+    await user.click(screen.getByRole("button", { name: "Warnings" }));
+    expect(within(await log()).getAllByRole("row")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(within(await log()).getByText("Sync finished")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Errors" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 
-describe("push run detail", () => {
-  it("shows a run without a cycle: dry-run stamp, steps, progress, and the cancel command while it runs", async () => {
-    server.use(
-      http.get("*/api/v1/push/runs/:id", () => HttpResponse.json(pushRun({ status: "running", dry_run: false, finished_at: null }))),
-      eventsHandler(() => [event({ cycle_id: null, run_id: RUN_ID, code: "run_started", title: "Run started" })]),
-      ...signedIn(),
-    );
+describe("StockTrim update detail", () => {
+  const openRun = (over: Parameters<typeof pushRun>[0], events: EventOut[] = []) => {
+    server.use(http.get("*/api/v1/push/runs/:id", () => HttpResponse.json(pushRun(over))), eventsHandler(() => events), ...signedIn());
     renderApp(`/runs/push/${RUN_ID}`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Push run" })).toBeInTheDocument();
-    expect(await screen.findByLabelText("Command to cancel the run")).toHaveTextContent(`/push/runs/${RUN_ID}/cancel`);
-    expect(screen.getByRole("list", { name: "Steps of this run" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View entries" })).toHaveAttribute("href", `/entries?run=${RUN_ID}`);
+  };
+
+  it("while it runs: steps, progress, and the stop command only in the support details", async () => {
+    openRun({ status: "running", dry_run: false, finished_at: null }, [event({ cycle_id: null, run_id: RUN_ID, code: "run_started", title: "Update started" })]);
+    expect(await screen.findByRole("heading", { level: 1, name: "StockTrim update" })).toBeInTheDocument();
+    const command = await screen.findByLabelText("Stop this update");
+    expect(command).toHaveTextContent(`/push/runs/${RUN_ID}/cancel`);
+    expect(command.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByRole("list", { name: "Steps of this update" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View issues" })).toHaveAttribute("href", `/entries?run=${RUN_ID}`);
   });
 
-  it("a dry run says nothing was written", async () => {
-    server.use(http.get("*/api/v1/push/runs/:id", () => HttpResponse.json(pushRun({ dry_run: true }))), eventsHandler(() => []), ...signedIn());
-    renderApp(`/runs/push/${RUN_ID}`);
-    expect(await screen.findByText("Nothing was written to StockTrim")).toBeInTheDocument();
+  it("a preview says nothing was sent", async () => {
+    openRun({ dry_run: true });
+    expect(await screen.findByText("Preview: nothing sent")).toBeInTheDocument();
+    expect(screen.getByText("This update checked what would change. Nothing was sent to StockTrim.")).toBeInTheDocument();
   });
 
-  it("the header shows mode, who requested the run and its target", async () => {
-    server.use(http.get("*/api/v1/push/runs/:id", () => HttpResponse.json(pushRun({ mode: "sync", requested_by: "scheduler", target: "test @ api.example.test" }))), eventsHandler(() => []), ...signedIn());
-    renderApp(`/runs/push/${RUN_ID}`);
-    const header = (await screen.findByText("Requested by")).closest("dl");
-    expect(header).not.toBeNull();
-    expect(within(header as HTMLElement).getByText("scheduler")).toBeInTheDocument();
-    expect(within(header as HTMLElement).getByText("test @ api.example.test")).toBeInTheDocument();
-    expect(within(header as HTMLElement).getByText("sync")).toBeInTheDocument();
+  it("interrupted: reassures, and sends the person to support", async () => {
+    openRun({ status: "interrupted" });
+    expect(await screen.findByText("This update was interrupted")).toBeInTheDocument();
+    expect(screen.getByLabelText("Send the remaining records").closest("details")).not.toHaveAttribute("open");
   });
 
-  it("a missing push run is not found", async () => {
+  it("keeps the ID, type and account under 'More details', in words", async () => {
+    openRun({ mode: "sync", requested_by: "scheduler", target: "test @ api.example.test" });
+    const more = (await screen.findByText("More details")).closest("details") as HTMLElement;
+    expect(more).not.toHaveAttribute("open");
+    expect(more).toHaveTextContent("Changes only");
+    expect(more).toHaveTextContent("Suppliers, Products");
+    expect(more).toHaveTextContent("Test account (api.example.test)");
+    expect(more).toHaveTextContent(RUN_ID);
+    expect(screen.getByText("Automatic")).toBeInTheDocument();
+    expect(screen.getByRole("main")).not.toHaveTextContent("scheduler");
+  });
+
+  it("a missing update is not found", async () => {
     server.use(http.get("*/api/v1/push/runs/:id", () => HttpResponse.json({ detail: "run_not_found" }, { status: 404 })), ...signedIn());
     renderApp(`/runs/push/${RUN_ID}`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Push run not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "StockTrim update not found" })).toBeInTheDocument();
   });
 });
 

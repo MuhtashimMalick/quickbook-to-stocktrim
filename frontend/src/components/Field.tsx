@@ -1,4 +1,5 @@
 import { useId, type InputHTMLAttributes } from "react";
+import { controlClass, LABEL } from "./control";
 import { describe, FieldMessages } from "./FieldMessages";
 
 interface Props extends InputHTMLAttributes<HTMLInputElement> {
@@ -13,12 +14,12 @@ export function Field({ label, id, hint, error, className = "", ...rest }: Props
   const inputId = id ?? auto;
   return (
     <div>
-      <label htmlFor={inputId} className="mb-1 block font-medium">
+      <label htmlFor={inputId} className={LABEL}>
         {label}
       </label>
       <input
         id={inputId}
-        className={`h-row w-full rounded-md border bg-paper px-3 text-ink ${error ? "border-failed" : "border-rule"} ${className}`}
+        className={`${controlClass(Boolean(error))} ${className}`}
         {...describe(inputId, hint, error)}
         {...rest}
       />

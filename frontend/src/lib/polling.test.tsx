@@ -56,7 +56,7 @@ describe("overview polling", () => {
     server.use(http.get("*/api/v1/overview", () => (calls++, HttpResponse.json(ov()))), ...liveData(), ...signedIn());
     vi.useFakeTimers({ shouldAdvanceTime: true }); // before rendering, so the query's interval is a fake timer
     renderApp("/");
-    await screen.findByText(/A sync is running: QuickBooks reads queued\./);
+    await screen.findByText(/Requested data from QuickBooks\./);
     expect(calls).toBe(1);
 
     await vi.advanceTimersByTimeAsync(POLL_ACTIVE_MS + 100);
@@ -88,7 +88,7 @@ describe("stale data after failed polls", () => {
     expect(result.current).toBe(0);
   });
 
-  it("shows 'last updated' normally and a live-updates-stopped alert after three failures", () => {
+  it("stays quiet while current and warns after three failures", () => {
     const client = new QueryClient();
     client.setQueryData(keys.settings, settings());
     const at = Date.UTC(2026, 10, 19, 6, 12, 3);
@@ -97,11 +97,11 @@ describe("stale data after failed polls", () => {
         <FreshnessNote updatedAt={at} failures={failures} />
       </QueryClientProvider>
     );
-    const { rerender } = render(wrap(2));
-    expect(screen.getByText(/Last updated/)).toBeInTheDocument();
+    const { rerender, container } = render(wrap(2));
+    expect(container).toBeEmptyDOMElement();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     rerender(wrap(3));
-    expect(screen.getByRole("alert")).toHaveTextContent("Live updates have stopped");
+    expect(screen.getByRole("alert")).toHaveTextContent("This page may be out of date. Showing information from 06:12.");
   });
 });
 

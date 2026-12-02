@@ -4,14 +4,14 @@ import { useEffect, useRef, type RefObject } from "react";
 
 gsap.registerPlugin(useGSAP);
 
-/** Motion tokens (seconds / px / scale): see DESIGN.md. */
-export const MOTION = { enter: 0.25, stagger: 0.05, rise: 8, ease: "power2.out", progress: 0.4, press: 0.2, pressFrom: 1.15, drawerIn: 0.22, drawerOut: 0.15 } as const;
+/** Motion tokens (seconds / px): see DESIGN.md. */
+export const MOTION = { enter: 0.2, stagger: 0.04, rise: 6, ease: "power2.out", progress: 0.4, drawerIn: 0.22, drawerOut: 0.15 } as const;
 
 const NO_PREFERENCE = "(prefers-reduced-motion: no-preference)";
 const REDUCE = "(prefers-reduced-motion: reduce)";
 
 /**
- * Route enter: the container's children fade in with an 8 px rise, staggered.
+ * Route enter: the container's children fade in with a small rise, staggered.
  * With prefers-reduced-motion nothing is registered, so everything is already in its final state.
  */
 export function useRouteEnter(scope: RefObject<HTMLElement | null>): void {
@@ -53,25 +53,6 @@ export function useProgressTween(ref: RefObject<HTMLElement | null>, ratio: numb
       return () => mm.revert();
     },
     { dependencies: [ratio], revertOnUpdate: true },
-  );
-}
-
-/** A brief "stamp press" when the status text changes (never on first render). */
-export function useStampPress(ref: RefObject<HTMLElement | null>, status: string): void {
-  const first = useRef(true);
-  useGSAP(
-    () => {
-      if (first.current) {
-        first.current = false;
-        return;
-      }
-      const mm = gsap.matchMedia();
-      mm.add(NO_PREFERENCE, () => {
-        gsap.fromTo(ref.current, { scale: MOTION.pressFrom }, { scale: 1, duration: MOTION.press, ease: MOTION.ease, clearProps: "transform" });
-      });
-      return () => mm.revert();
-    },
-    { dependencies: [status] },
   );
 }
 

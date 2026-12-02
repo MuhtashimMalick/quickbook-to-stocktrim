@@ -1,16 +1,19 @@
 import type { EntryOut, ReasonOut } from "../../api/types";
-import { Mono } from "../../components/Mono";
 import { StatusStamp } from "../../components/StatusStamp";
 import { DataTable, RowTh, Td, Th } from "../../components/Table";
-import { TextLink } from "../../components/TextLink";
 import { Time } from "../../components/Time";
+import { humanize, typeLabel } from "../../lib/labels";
 import { entryId } from "./params";
 
-/** Catalog entry of the code if the catalog has it, else the explanation that came with the entry, else the bare code. */
+/** Catalog entry of the code if the catalog has it, else the explanation that came with the record, else the code as words. */
 export function reasonOf(e: EntryOut, catalog: Record<string, ReasonOut> | undefined): ReasonOut {
   const known = e.code ? catalog?.[e.code] : undefined;
   const reason = known ?? e.reason;
-  return { ...reason, title: reason.title || e.code || "No reason recorded" };
+  return {
+    title: reason.title || (e.code ? humanize(e.code) : "No reason given"),
+    explanation: reason.explanation || "No further detail is available.",
+    next_step: reason.next_step || "Contact support if you need help with this record.",
+  };
 }
 
 interface Props {
@@ -19,57 +22,46 @@ interface Props {
   onOpen: (id: string) => void;
 }
 
-/** The entries of one page. The identifier is a real button that opens the detail drawer; the whole row is a larger click target. */
+/** The records of one page. The item is a real button that opens the detail drawer; the whole row is a larger click target. */
 export function EntriesTable({ items, catalog, onOpen }: Props) {
   return (
-    <DataTable caption="Entries of the selected run, most recently updated first">
+    <DataTable caption="Issues, most recent first">
       <thead>
         <tr>
-          <Th>Outcome</Th>
-          <Th>Entity</Th>
-          <Th>Identifier</Th>
+          <Th>Status</Th>
+          <Th>Type</Th>
+          <Th>Item</Th>
           <Th>Reason</Th>
-          <Th align="right">Attempts</Th>
-          <Th>Last attempt</Th>
-          <Th>Run</Th>
+          <Th>Last tried</Th>
         </tr>
       </thead>
       <tbody>
         {items.map((e) => {
           const id = entryId(e);
           return (
-            <tr key={id} onClick={() => onOpen(id)} className="cursor-pointer hover:bg-paper">
+            <tr key={id} onClick={() => onOpen(id)} className="cursor-pointer">
               <Td>
                 <StatusStamp status={e.outcome} />
               </Td>
-              <Td>
-                {e.entity}
-                {e.action && <span className="text-ink-muted"> {e.action}</span>}
-              </Td>
+              <Td className="whitespace-nowrap">{typeLabel(e.entity)}</Td>
               <RowTh>
                 <button
                   type="button"
                   data-entry-id={id}
                   aria-haspopup="dialog"
-                  className="cursor-pointer break-all text-left font-mono font-medium tabular-nums text-accent underline underline-offset-2 hover:text-ink"
+                  className="min-h-6 cursor-pointer break-all text-left font-mono font-medium text-accent underline-offset-2 hover:text-accent-hover hover:underline"
                 >
                   <bdi>{e.key}</bdi>
                 </button>
-                {e.qb_label && <div className="break-words font-normal text-ink-muted">
+                {e.qb_label && (
+                  <div className="min-w-40 break-words font-normal text-ink-muted">
                     <bdi>{e.qb_label}</bdi>
-                  </div>}
+                  </div>
+                )}
               </RowTh>
-              <Td>
-                <span title={e.code ?? undefined}>{reasonOf(e, catalog).title}</span>
-              </Td>
-              <Td align="right">{e.attempts === null ? <span className="text-ink-muted">-</span> : <Mono>{e.attempts}</Mono>}</Td>
+              <Td className="min-w-48">{reasonOf(e, catalog).title}</Td>
               <Td>
                 <Time at={e.updated_at} />
-              </Td>
-              <Td>
-                <TextLink to={`/runs/push/${e.run_id}`} onClick={(ev) => ev.stopPropagation()}>
-                  <Mono>{e.run_id.slice(0, 8)}</Mono>
-                </TextLink>
               </Td>
             </tr>
           );
@@ -81,18 +73,18 @@ export function EntriesTable({ items, catalog, onOpen }: Props) {
 
 const SKELETON_ROWS = 8;
 
-/** Ruled placeholder rows while the first page loads (static, no looping motion). */
+/** Placeholder rows while the first page loads (static, no looping motion). */
 export function TableSkeleton() {
   return (
     <div role="status">
-      <span className="sr-only">Loading the entries…</span>
+      <span className="sr-only">Loading issues…</span>
       <div aria-hidden="true">
         {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-          <div key={i} className="flex h-row items-center gap-4 border-b border-rule">
-            <div className="h-3 w-20 bg-rule" />
-            <div className="h-3 w-24 bg-rule" />
-            <div className="h-3 w-48 bg-rule" />
-            <div className="h-3 flex-1 bg-rule" />
+          <div key={i} className="flex h-row items-center gap-4 border-b border-line">
+            <div className="h-3 w-20 rounded-full bg-line" />
+            <div className="h-3 w-24 rounded-full bg-line" />
+            <div className="h-3 w-48 rounded-full bg-line" />
+            <div className="h-3 flex-1 rounded-full bg-line" />
           </div>
         ))}
       </div>

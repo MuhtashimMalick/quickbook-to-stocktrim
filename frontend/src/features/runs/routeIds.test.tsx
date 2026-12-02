@@ -15,18 +15,18 @@ describe("route ids", () => {
   it("a bad cycle id is not found, without an API call", async () => {
     server.use(...signedIn());
     renderApp("/runs/not-a-uuid");
-    expect(await screen.findByRole("heading", { name: "Sync cycle not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Sync not found" })).toBeInTheDocument();
   });
 
   it("a bad push run id is not found, without an API call", async () => {
     server.use(...signedIn());
     renderApp("/runs/push/..%2Fsecrets");
-    expect(await screen.findByRole("heading", { name: "Push run not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "StockTrim update not found" })).toBeInTheDocument();
   });
 
-  it("a bad ?run= on Entries is not found, without loading entries", async () => {
+  it("a bad ?run= on Issues is not found, without loading records", async () => {
     server.use(http.get("*/api/v1/push/runs", () => HttpResponse.json([runItem()])), ...signedIn());
     renderApp("/entries?run=nope");
-    expect(await screen.findByRole("heading", { name: "Run not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Update not found" })).toBeInTheDocument();
   });
 });

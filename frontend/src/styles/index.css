@@ -12,12 +12,11 @@
     overscroll-behavior: contain;
   }
   body {
-    @apply bg-paper font-sans text-body text-ink antialiased;
+    @apply bg-canvas font-sans text-base text-ink antialiased;
   }
   h1,
-  h2,
-  h3 {
-    @apply font-display font-semibold;
+  h2 {
+    text-wrap: balance;
   }
   :focus-visible {
     outline: var(--focus-ring-width) solid var(--color-accent);
@@ -26,12 +25,11 @@
 }
 
 @layer components {
-  /* amber hazard stripes of the PRODUCTION banner */
-  .hazard-stripes {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      var(--color-hazard) 0 var(--stripe-size),
-      var(--color-ink) var(--stripe-size) calc(var(--stripe-size) * 2)
-    );
+  /* Disclosure chevron: turns when its own <details> is open (nested ones are unaffected). */
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  details[open] > summary > .disclosure-chevron {
+    rotate: 90deg;
   }
 }

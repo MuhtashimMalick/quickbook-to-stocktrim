@@ -49,7 +49,7 @@ describe("cycle ledger", () => {
     expect(steps.find((s) => s.id === "real_run_started")).toMatchObject({ state: "skipped", note: "Sending is switched off" });
   });
 
-  it("adds a row per pushed step under 'Sending started'", () => {
+  it("adds a row per sent step under 'Sending to StockTrim'", () => {
     const events = [
       ev("real_run_started"),
       ev("step_started", "Step started", { run_id: RUN_ID, entity: "supplier" }),
@@ -61,6 +61,7 @@ describe("cycle ledger", () => {
     expect(ids.indexOf("step:supplier")).toBe(ids.indexOf("real_run_started") + 1);
     expect(state(steps, "step:supplier")).toBe("done");
     expect(state(steps, "step:product")).toBe("current");
+    expect(steps.find((s) => s.id === "step:supplier")?.title).toBe("Suppliers");
   });
 });
 
@@ -71,8 +72,8 @@ describe("run ledger and phase titles", () => {
   });
 
   it("titles known codes and falls back to a readable form for unknown ones", () => {
-    expect(phaseTitle("reads_queued")).toBe("QuickBooks reads queued");
-    expect(phaseTitle("brand_new_code")).toBe("brand new code");
+    expect(phaseTitle("reads_queued")).toBe("Requested data from QuickBooks");
+    expect(phaseTitle("brand_new_code")).toBe("Brand new code");
     expect(phaseTitle(null)).toBe("");
   });
 });

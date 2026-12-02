@@ -30,7 +30,7 @@ describe("route guard", () => {
   it("restores a session silently on load", async () => {
     server.use(...signedIn());
     renderApp("/runs");
-    expect(await screen.findByRole("heading", { level: 1, name: "Runs" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
   });
 
   it("goes back to the login page, with a calm notice, when the session is lost", async () => {
@@ -42,7 +42,7 @@ describe("route guard", () => {
       ...liveData(),
     );
     renderApp("/");
-    expect(await screen.findByText("You are signed out. Sign in again.")).toBeInTheDocument();
+    expect(await screen.findByText("Your session ended. Please sign in again.")).toBeInTheDocument();
     expect(getToken()).toBeNull();
   });
 });
@@ -52,7 +52,7 @@ describe("login", () => {
     server.use(noSession, http.post("*/api/v1/auth/login", () => HttpResponse.json(token("t1"))), ...afterLogin);
     renderApp("/login?next=%2Fruns");
     await signIn(userEvent.setup());
-    expect(await screen.findByRole("heading", { level: 1, name: "Runs" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
     expect(getToken()).toBe("t1");
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
@@ -70,7 +70,7 @@ describe("login", () => {
     renderApp("/login");
     await signIn(userEvent.setup());
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Invalid credentials, or too many attempts: wait 15 minutes");
+    expect(alert).toHaveTextContent("Wrong username or password. If you've tried several times, wait 15 minutes.");
     expect(alert).toHaveFocus();
   });
 

@@ -64,7 +64,7 @@ function setup(path: string, o: Setup = {}) {
 
 const where = () => screen.getByTestId("location").textContent ?? "";
 const search = () => new URLSearchParams(where().split("?")[1] ?? "");
-const table = () => screen.findByRole("table", { name: /Entries of the selected run/ });
+const table = () => screen.findByRole("table", { name: /Issues, most recent first/ });
 const rowButton = async (key: string) => within(await table()).getByRole("button", { name: key });
 
 afterEach(() => {
@@ -94,9 +94,9 @@ describe("URL state", () => {
       entries: many(120, { outcome: "excluded" }),
     });
     await table();
-    expect(screen.getByRole("button", { name: /^Excluded/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Left out/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /^Failed/ })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByLabelText("Entity")).toHaveValue("product");
+    expect(screen.getByLabelText("Type")).toHaveValue("product");
     expect(screen.getByLabelText("Reason")).toHaveValue("rejected_400");
     expect(screen.getByLabelText("Search")).toHaveValue("widget");
     const first = calls[0];
@@ -112,23 +112,23 @@ describe("run selection and outcome defaults", () => {
     await table();
     await waitFor(() => expect(search().get("run")).toBe(OLDER_REAL));
     expect(calls).toHaveLength(1);
-    const options = within(screen.getByLabelText("Run")).getAllByRole("option");
-    expect(options[0]).toHaveTextContent(/dry run/); // dry runs are labelled in the picker
+    const options = within(screen.getByLabelText("Update")).getAllByRole("option");
+    expect(options[0]).toHaveTextContent(/ · Changes only · Preview · Done/); // previews are labelled in the picker
     expect(options).toHaveLength(3);
   });
 
-  it("falls back to the latest run when every recent run is a dry run, and shows its dry-run stamp", async () => {
+  it("falls back to the latest run when every recent run is a dry run, and marks it as a preview", async () => {
     setup("/entries", { runs: [runItem({ id: NEWER_DRY, dry_run: true })], meta: { dry_run: true }, entries: [entry()] });
     await table();
     await waitFor(() => expect(search().get("run")).toBe(NEWER_DRY));
-    expect(await screen.findByText("Dry run", { selector: "span" })).toBeInTheDocument();
+    expect(await screen.findByText("Preview", { selector: "span" })).toBeInTheDocument();
   });
 
   it("switching runs resets the narrowing filters and page but keeps the outcomes", async () => {
     const user = userEvent.setup();
     setup(`/entries?run=${RUN_ID}&outcome=excluded&entity=product&page=2`, { runs: [runItem(), runItem({ id: OLDER_REAL })], entries: many(80, { outcome: "excluded" }) });
     await table();
-    await user.selectOptions(screen.getByLabelText("Run"), OLDER_REAL);
+    await user.selectOptions(screen.getByLabelText("Update"), OLDER_REAL);
     await waitFor(() => expect(search().get("run")).toBe(OLDER_REAL));
     expect(search().getAll("outcome")).toEqual(["excluded"]);
     expect(search().has("entity")).toBe(false);
@@ -142,7 +142,7 @@ describe("run selection and outcome defaults", () => {
     expect(calls[0]?.getAll("outcome")).toEqual(["failed", "skipped"]);
     expect(screen.getByRole("button", { name: /^Failed 3$/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /^Skipped 2$/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /^Excluded 4$/ })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /^Left out 4$/ })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 1-5 of 5");
   });
 
@@ -150,43 +150,58 @@ describe("run selection and outcome defaults", () => {
     const user = userEvent.setup();
     setup(`/entries?run=${RUN_ID}`, { entries: [...many(2, { outcome: "failed" }), ...many(1, { outcome: "excluded" })] });
     await table();
-    await user.click(screen.getByRole("button", { name: /^Excluded/ }));
+    await user.click(screen.getByRole("button", { name: /^Left out/ }));
     await waitFor(() => expect(search().getAll("outcome")).toEqual(["failed", "skipped", "excluded"]));
     await user.click(screen.getByRole("button", { name: /^Failed/ }));
     await user.click(screen.getByRole("button", { name: /^Skipped/ }));
     await waitFor(() => expect(search().getAll("outcome")).toEqual(["excluded"]));
-    await user.click(screen.getByRole("button", { name: /^Excluded/ })); // the only one left: stays on
-    expect(screen.getByRole("button", { name: /^Excluded/ })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: /^Left out/ })); // the only one left: stays on
+    expect(screen.getByRole("button", { name: /^Left out/ })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: /^Failed/ })); // back to the default pair: the URL is plain again
     await user.click(screen.getByRole("button", { name: /^Skipped/ }));
-    await user.click(screen.getByRole("button", { name: /^Excluded/ }));
+    await user.click(screen.getByRole("button", { name: /^Left out/ }));
     await waitFor(() => expect(search().has("outcome")).toBe(false));
   });
 });
 
 describe("filters", () => {
-  it("entity and reason selects use catalog titles, filter the request and reset the page", async () => {
+  it("type and reason selects use words, filter the request and reset the page", async () => {
     const user = userEvent.setup();
-    const { calls } = setup(`/entries?run=${RUN_ID}&page=2`, { entries: [...many(60, { entity: "product" }), ...many(2, { entity: "supplier", code: "cancelled", outcome: "skipped" })] });
+    const { calls } = setup(`/entries?run=${RUN_ID}&page=2`, {
+      entries: [...many(60, { entity: "product" }), ...many(2, { entity: "supplier", code: "cancelled", outcome: "skipped" })],
+      meta: { error_codes: { product: { rejected_400: 60 }, supplier: { cancelled: 2 } } },
+    });
     await table();
+    await screen.findByRole("option", { name: "Run cancelled" });
     await user.selectOptions(screen.getByLabelText("Reason"), "Run cancelled");
     await waitFor(() => expect(search().get("code")).toBe("cancelled"));
     expect(search().has("page")).toBe(false);
-    await user.selectOptions(screen.getByLabelText("Entity"), "supplier");
+    await user.selectOptions(screen.getByLabelText("Type"), "supplier");
     await waitFor(() => expect(search().get("entity")).toBe("supplier"));
     await waitFor(() => expect(calls.at(-1)?.get("entity")).toBe("supplier"));
     expect(calls.at(-1)?.get("code")).toBe("cancelled");
   });
 
-  it("the entity dropdown comes from the response's entities: an exclusion-only entity is selectable, and the selected one stays", async () => {
+  it("the type dropdown comes from the response's entities: an exclusion-only entity is selectable, and the selected one stays", async () => {
     const user = userEvent.setup();
     setup(`/entries?run=${RUN_ID}`, { entries: many(2, { entity: "product" }), entities: ["customer", "product"] });
     await table();
-    const options = () => within(screen.getByLabelText("Entity")).getAllByRole("option").map((o) => o.textContent);
-    expect(options()).toEqual(["All entities", "customer", "product"]);
-    await user.selectOptions(screen.getByLabelText("Entity"), "customer");
+    const options = () => within(screen.getByLabelText("Type")).getAllByRole("option").map((o) => o.textContent);
+    expect(options()).toEqual(["All types", "Customers", "Products"]);
+    await user.selectOptions(screen.getByLabelText("Type"), "customer");
     await waitFor(() => expect(search().get("entity")).toBe("customer"));
-    expect(options()).toContain("customer");
+    expect(options()).toContain("Customers");
+  });
+
+  it("the reason dropdown offers only this update's reasons, and the whole list once left-out records are shown", async () => {
+    const user = userEvent.setup();
+    const catalog = { ...CATALOG, cycle_started: { title: "Sync started", explanation: "e", next_step: "n" } };
+    setup(`/entries?run=${RUN_ID}`, { entries: many(2), catalog, meta: { error_codes: { product: { rejected_400: 2 } } } });
+    await table();
+    const options = () => within(screen.getByLabelText("Reason")).getAllByRole("option").map((o) => o.textContent);
+    await waitFor(() => expect(options()).toEqual(["All reasons", "StockTrim rejected the record"]));
+    await user.click(screen.getByRole("button", { name: /^Left out/ }));
+    await waitFor(() => expect(options()).toContain("Sync started"));
   });
 
   it("search is debounced to about 300 ms: one URL change and one request per pause, not per keystroke", async () => {
@@ -207,8 +222,7 @@ describe("filters", () => {
     vi.useRealTimers();
     await waitFor(() => expect(calls.length).toBe(before + 1));
     expect(calls.at(-1)?.get("q")).toBe("acm");
-    expect(screen.getByLabelText("Search")).toHaveAccessibleDescription(/can take a few seconds on very large runs/);
-    expect(screen.getByPlaceholderText("QuickBooks name, ListID or TxnID")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Name, SKU or QuickBooks ID")).toBeInTheDocument();
   });
 });
 
@@ -218,15 +232,15 @@ describe("pagination", () => {
     const { calls } = setup(`/entries?run=${RUN_ID}`, { entries: many(120) });
     await table();
     expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 1-50 of 120");
-    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 51-100 of 120"));
     expect(search().get("page")).toBe("2");
     expect(calls.at(-1)?.get("offset")).toBe("50");
-    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 101-120 of 120"));
-    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Previous" }));
     await waitFor(() => expect(search().get("page")).toBe("2"));
   });
 
@@ -244,9 +258,9 @@ describe("pagination", () => {
 });
 
 describe("states", () => {
-  it("loading: ruled skeleton rows with a status for assistive tech", async () => {
+  it("loading: skeleton rows with a status for assistive tech", async () => {
     setup(`/entries?run=${RUN_ID}`, { entries: [entry()], entriesDelayMs: 60 });
-    expect(await screen.findByText("Loading the entries…")).toBeInTheDocument();
+    expect(await screen.findByText("Loading issues…")).toBeInTheDocument();
     await table();
   });
 
@@ -255,7 +269,7 @@ describe("states", () => {
     let fail = true;
     setup(`/entries?run=${RUN_ID}`, { entries: [entry()] });
     server.use(http.get("*/api/v1/push/runs/:id/entries", () => (fail ? HttpResponse.json({ detail: "boom" }, { status: 500 }) : HttpResponse.json({ items: [entry({ key: "OK-1" })], total: 1, counts: { failed: 1, skipped: 0, excluded: 0 } }))));
-    expect(await screen.findByText("The entries could not be loaded.")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load issues.")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await rowButton("OK-1")).toBeInTheDocument();
@@ -263,17 +277,17 @@ describe("states", () => {
 
   it("nothing to review: only when the run truly has no failed, skipped or excluded entries", async () => {
     setup(`/entries?run=${RUN_ID}`, { entries: [] });
-    expect(await screen.findByText("Nothing needs attention.")).toBeInTheDocument();
-    expect(screen.getByText("Every entry in this run was sent.")).toBeInTheDocument();
+    expect(await screen.findByText("No issues")).toBeInTheDocument();
+    expect(screen.getByText("Every record was sent.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
   });
 
   it("nothing failed or skipped but some excluded: says so and offers to show them", async () => {
     const user = userEvent.setup();
     setup(`/entries?run=${RUN_ID}`, { entries: many(4, { outcome: "excluded" }) });
-    expect(await screen.findByText("No failed or skipped entries in this run.")).toBeInTheDocument();
-    expect(screen.getByText("4 records were left out (excluded) before sending.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show excluded entries" }));
+    expect(await screen.findByText("No failed or skipped records")).toBeInTheDocument();
+    expect(screen.getByText("4 records were left out on purpose.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show left-out records" }));
     expect(await table()).toBeInTheDocument();
     expect(search().getAll("outcome")).toEqual(["failed", "skipped", "excluded"]);
   });
@@ -281,41 +295,42 @@ describe("states", () => {
   it("no matches: says so and Clear filters restores the default view", async () => {
     const user = userEvent.setup();
     setup(`/entries?run=${RUN_ID}&q=zzz&entity=product&outcome=failed`, { entries: many(3) });
-    expect(await screen.findByText("No entries match these filters.")).toBeInTheDocument();
+    expect(await screen.findByText("No matches")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(await table()).toBeInTheDocument();
     expect(where()).toBe(`/entries?run=${RUN_ID}`);
     expect(screen.getByLabelText("Search")).toHaveValue("");
   });
 
-  it("no real run yet: 'No sync has run yet' with a link to Runs", async () => {
+  it("no update yet: 'No issues yet' with a link to history", async () => {
     setup("/entries", { runs: [] });
-    expect(await screen.findByText("No sync has run yet")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Runs" })).toHaveAttribute("href", "/runs");
+    expect(await screen.findByText("No issues yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to history" })).toHaveAttribute("href", "/runs");
   });
 
-  it.each([404, 422])("a run the API does not know (%i) shows the not-found page", async (status) => {
+  it.each([404, 422])("an update the API does not know (%i) shows the not-found page", async (status) => {
     setup(`/entries?run=${OLDER_REAL}`, { entriesStatus: status });
-    expect(await screen.findByRole("heading", { level: 1, name: "Run not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Update not found" })).toBeInTheDocument();
   });
 });
 
 describe("table and catalog", () => {
-  it("has scoped headers, the key in mono with the QuickBooks name below it, and a reason title from the catalog", async () => {
+  it("has scoped headers, the item in mono with the QuickBooks name below it, and a reason title from the catalog", async () => {
     setup(`/entries?run=${RUN_ID}`, { entries: [entry({ key: "SKU-7", qb_label: "Blue widget", reason: { title: "From the entry", explanation: "e", next_step: "n" } })] });
     const t = await table();
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Outcome", "Entity", "Identifier", "Reason", "Attempts", "Last attempt", "Run"]);
+    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Status", "Type", "Item", "Reason", "Last tried"]);
     expect(within(t).getAllByRole("columnheader").every((h) => h.getAttribute("scope") === "col")).toBe(true);
     const row = within(t).getAllByRole("row")[1];
     expect(row).toBeDefined();
     expect(within(row as HTMLElement).getByText("Failed")).toBeInTheDocument(); // stamp: icon + word
     expect(within(row as HTMLElement).getByText("SKU-7").closest("button")).toHaveClass("font-mono");
     expect(within(row as HTMLElement).getByText("Blue widget")).toBeInTheDocument();
-    expect(within(row as HTMLElement).getByText("StockTrim rejected the record")).toHaveAttribute("title", "rejected_400"); // catalog wins; code on hover
-    expect(within(row as HTMLElement).getByRole("link", { name: RUN_ID.slice(0, 8) })).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
+    expect(within(row as HTMLElement).getByText("StockTrim rejected the record")).not.toHaveAttribute("title"); // catalog wins; no codes on hover
+    expect(within(row as HTMLElement).getByText("Products")).toBeInTheDocument();
+    expect(row).not.toHaveTextContent(RUN_ID.slice(0, 8));
   });
 
-  it("an unknown reason code falls back to the explanation sent with the entry, and with none to the bare code", async () => {
+  it("an unknown reason code falls back to the explanation sent with the entry, and with none to the code in words", async () => {
     setup(`/entries?run=${RUN_ID}`, {
       entries: [
         entry({ key: "A-1", code: "brand_new_code", reason: { title: "Something unexpected", explanation: "x", next_step: "y" } }),
@@ -324,9 +339,9 @@ describe("table and catalog", () => {
       ],
     });
     const t = await table();
-    expect(within(t).getByText("Something unexpected")).toHaveAttribute("title", "brand_new_code");
-    expect(within(t).getByText("other_new_code")).toBeInTheDocument();
-    expect(within(t).getByText("No reason recorded")).toBeInTheDocument();
+    expect(within(t).getByText("Something unexpected")).toBeInTheDocument();
+    expect(within(t).getByText("Other new code")).toBeInTheDocument();
+    expect(within(t).getByText("No reason given")).toBeInTheDocument();
   });
 });
 
@@ -339,15 +354,17 @@ describe("detail drawer", () => {
     const button = await rowButton("K-2");
     await user.click(button);
     const dialog = await screen.findByRole("dialog", { name: "StockTrim rejected the record" });
-    expect(dialog).toHaveAccessibleDescription("product: K-2");
+    expect(dialog).toHaveAccessibleDescription("Products: K-2");
     expect(search().get("entry")).toBe("item|product|K-2|rejected_400");
     expect(within(dialog).getByText("StockTrim refused the data we sent.")).toBeInTheDocument();
     expect(within(dialog).getByText("Fix the field in QuickBooks, then push again.")).toBeInTheDocument();
-    expect(within(dialog).getByText("What to do next")).toBeInTheDocument();
-    expect(within(dialog).getByText("name, sku")).toBeInTheDocument(); // rejected field names
-    expect(within(dialog).getByText("422")).toBeInTheDocument();
+    expect(within(dialog).getByText("What to do")).toBeInTheDocument();
+    expect(within(dialog).getByText("Name, Sku")).toBeInTheDocument(); // rejected field names
+    const support = within(dialog).getByText("422").closest("details") as HTMLElement;
+    expect(support).toHaveTextContent("rejected_400");
+    expect(support).not.toHaveAttribute("open");
     expect(within(dialog).getByText("Second")).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "Open this run" })).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
+    expect(within(dialog).getByRole("link", { name: "View update" })).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(search().has("entry")).toBe(false);
@@ -359,15 +376,15 @@ describe("detail drawer", () => {
     setup(`/entries?run=${RUN_ID}`, { entries: three() });
     await user.click(await rowButton("K-1"));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("button", { name: "Previous entry" })).toBeDisabled();
-    await user.click(within(dialog).getByRole("button", { name: "Next entry" }));
+    expect(within(dialog).getByRole("button", { name: "Previous" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await waitFor(() => expect(search().get("entry")).toBe("item|product|K-2|rejected_400"));
-    expect(within(within(dialog).getByRole("navigation", { name: "Entries on this page" })).getByText("2")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Next entry" }));
+    expect(within(dialog).getByRole("navigation", { name: "Records on this page" })).toHaveTextContent("2 of 3");
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await waitFor(() => expect(search().get("entry")).toBe("item|product|K-3|rejected_400"));
-    expect(within(dialog).getByRole("button", { name: "Next entry" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
     expect(within(dialog).queryByText("QuickBooks ID")).not.toBeInTheDocument(); // K-3 has no QuickBooks ref
-    await user.click(within(dialog).getByRole("button", { name: "Previous entry" }));
+    await user.click(within(dialog).getByRole("button", { name: "Previous" }));
     await waitFor(() => expect(search().get("entry")).toBe("item|product|K-2|rejected_400"));
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -381,14 +398,14 @@ describe("detail drawer", () => {
     const { calls } = setup(`/entries?run=${RUN_ID}&entry=${encodeURIComponent(entryId(far as EntryOut))}`, { entries });
     const dialog = await screen.findByRole("dialog", { name: "StockTrim rejected the record" });
     expect(await within(dialog).findByText((far as EntryOut).key, { selector: "bdi" })).toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: "Next entry" })).not.toBeInTheDocument(); // not on the page: no previous / next
+    expect(within(dialog).queryByRole("button", { name: "Next" })).not.toBeInTheDocument(); // not on the page: no previous / next
     const lookup = calls.find((c) => c.get("key") === (far as EntryOut).key);
     expect(lookup?.has("q")).toBe(false); // the exact key filter, never the substring search
   });
 
   it("a deep link whose entries list failed shows an error, not a loading state forever", async () => {
     setup(`/entries?run=${RUN_ID}&entry=${encodeURIComponent("item|product|SKU-1|rejected_400")}`, { entries: many(2), entriesStatus: 500 });
-    const dialog = await screen.findByRole("dialog", { name: "The entry could not be loaded" });
+    const dialog = await screen.findByRole("dialog", { name: "Couldn't load this record" });
     expect(within(dialog).getByRole("alert")).toBeInTheDocument();
     expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
   });
@@ -405,16 +422,16 @@ describe("detail drawer", () => {
 
   it("an entry that no longer exists says so instead of showing an empty panel", async () => {
     setup(`/entries?run=${RUN_ID}&entry=${encodeURIComponent("item|product|GONE|rejected_400")}`, { entries: many(2) });
-    expect(await screen.findByRole("dialog", { name: "Entry not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Record not found" })).toBeInTheDocument();
   });
 
-  it("copy buttons copy the identifier and the QuickBooks ID and announce it", async () => {
+  it("copy buttons copy the item and the QuickBooks ID and announce it", async () => {
     const user = userEvent.setup();
     const e = entry({ key: "SKU-COPY", ref: "80000ABC-1700000000" });
     setup(`/entries?run=${RUN_ID}`, { entries: [e] });
     await user.click(await rowButton("SKU-COPY"));
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Copy identifier" }));
+    await user.click(within(dialog).getByRole("button", { name: "Copy item" }));
     expect(await navigator.clipboard.readText()).toBe("SKU-COPY");
     await waitFor(() => expect(within(dialog).getAllByRole("status").some((s) => s.textContent === "Copied")).toBe(true));
     await user.click(within(dialog).getByRole("button", { name: "Copy QuickBooks ID" }));
@@ -426,7 +443,7 @@ describe("detail drawer", () => {
     setup(`/entries?run=${RUN_ID}`, { entries: three() });
     await user.click(await rowButton("K-1"));
     const dialog = await screen.findByRole("dialog");
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 14; i++) {
       await user.tab();
       expect(dialog.contains(document.activeElement)).toBe(true);
     }
@@ -465,11 +482,13 @@ describe("CSV export", () => {
     return { created, revoked, downloads };
   }
 
-  it("puts the row count in the label when small, then downloads through the authenticated client with the same filters", async () => {
+  it("downloads through the authenticated client with the same filters", async () => {
     const user = userEvent.setup();
     const dl = stubDownload();
     const { csv } = setup(`/entries?run=${RUN_ID}&entity=product&q=widget`, { entries: many(3) });
-    const button = await screen.findByRole("button", { name: "Export CSV (3 rows)" });
+    const button = await screen.findByRole("button", { name: "Export CSV" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await table();
     await user.click(button);
     await waitFor(() => expect(dl.downloads).toEqual(["entries-2222aaaa.csv"])); // the file name comes from Content-Disposition
     expect(csv).toHaveLength(1);
@@ -478,11 +497,11 @@ describe("CSV export", () => {
     expect([csv[0]?.search.get("entity"), csv[0]?.search.get("q")]).toEqual(["product", "widget"]);
     expect(dl.created).toHaveLength(1);
     await waitFor(() => expect(dl.revoked).toEqual(["blob:test/1"]), { timeout: 3000 }); // revoked after about a second, not at once
-    expect(screen.queryByText(/The export was cut/)).not.toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Export CSV (3 rows)" })).toBeEnabled();
+    expect(screen.queryByText(/Export limited/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Export CSV" })).toBeEnabled();
   });
 
-  it("shows 'Preparing export...' with the button disabled while the file is made", async () => {
+  it("shows 'Preparing…' with the button disabled while the file is made", async () => {
     const user = userEvent.setup();
     stubDownload();
     setup(`/entries?run=${RUN_ID}`, { entries: many(2) });
@@ -493,9 +512,9 @@ describe("CSV export", () => {
       }),
     );
     await user.click(await screen.findByRole("button", { name: /^Export CSV/ }));
-    const busy = await screen.findByRole("button", { name: "Preparing export..." });
+    const busy = await screen.findByRole("button", { name: "Preparing…" });
     expect(busy).toBeDisabled();
-    expect(screen.getAllByText("Preparing export...").some((el) => el.getAttribute("aria-live") === "polite")).toBe(true);
+    expect(screen.getAllByText("Preparing the export…").some((el) => el.getAttribute("aria-live") === "polite")).toBe(true);
     expect(await screen.findByRole("button", { name: /^Export CSV/ })).toBeEnabled();
   });
 
@@ -516,7 +535,7 @@ describe("CSV export", () => {
     await waitFor(() => expect(dl.downloads).toEqual(["r.csv"]));
     expect(seen).toHaveLength(2);
     expect(seen[1]).toMatch(/^Bearer fresh-/);
-    expect(screen.queryByText("The export failed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Export failed")).not.toBeInTheDocument();
   });
 
   it("the cut notice goes away when the filters change", async () => {
@@ -525,9 +544,9 @@ describe("CSV export", () => {
     setup(`/entries?run=${RUN_ID}`, { entries: many(2) });
     server.use(http.get("*/api/v1/push/runs/:id/entries.csv", () => new HttpResponse("x", { headers: { "Content-Disposition": 'attachment; filename="a.csv"', "X-Truncated": "true" } })));
     await user.click(await screen.findByRole("button", { name: /^Export CSV/ }));
-    await screen.findByText(/The export was cut/);
+    await screen.findByText(/Export limited/);
     await user.click(screen.getByRole("button", { name: /^Skipped/ }));
-    await waitFor(() => expect(screen.queryByText(/The export was cut/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/Export limited/)).not.toBeInTheDocument());
   });
 
   it("X-Truncated: true shows the cut notice", async () => {
@@ -536,7 +555,7 @@ describe("CSV export", () => {
     setup(`/entries?run=${RUN_ID}`, { entries: many(2) });
     server.use(http.get("*/api/v1/push/runs/:id/entries.csv", () => new HttpResponse("x", { headers: { "Content-Disposition": 'attachment; filename="a.csv"', "X-Truncated": "true" } })));
     await user.click(await screen.findByRole("button", { name: /^Export CSV/ }));
-    expect(await screen.findByText("The export was cut at 200,000 rows: narrow the filters")).toBeInTheDocument();
+    expect(await screen.findByText("Export limited to 200,000 rows")).toBeInTheDocument();
   });
 
   it("an error shows a message with a retry that downloads; nothing was saved before", async () => {
@@ -546,15 +565,15 @@ describe("CSV export", () => {
     let fail = true;
     server.use(http.get("*/api/v1/push/runs/:id/entries.csv", () => (fail ? HttpResponse.json({ detail: "boom" }, { status: 500 }) : new HttpResponse("x", { headers: { "Content-Disposition": 'attachment; filename="b.csv"' } }))));
     await user.click(await screen.findByRole("button", { name: /^Export CSV/ }));
-    expect(await screen.findByText("The export failed")).toBeInTheDocument();
+    expect(await screen.findByText("Export failed")).toBeInTheDocument();
     expect(dl.downloads).toEqual([]);
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(dl.downloads).toEqual(["b.csv"]));
-    expect(screen.queryByText("The export failed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Export failed")).not.toBeInTheDocument();
   });
 
-  it("leaves the count out of the label for a very large result", async () => {
+  it("a very large result can still be exported", async () => {
     setup(`/entries?run=${RUN_ID}`, { entries: [entry()] });
     server.use(http.get("*/api/v1/push/runs/:id/entries", () => HttpResponse.json({ items: [entry()], total: 25_000, counts: { failed: 25_000, skipped: 0, excluded: 0 }, entities: [] })));
     await table();
@@ -563,12 +582,12 @@ describe("CSV export", () => {
 });
 
 describe("a11y smoke", () => {
-  it("one h1, a labelled filter group, labelled controls, and a run link", async () => {
+  it("one h1, a labelled filter group, labelled controls, and an update link", async () => {
     setup(`/entries?run=${RUN_ID}`, { entries: [entry()] });
     await table();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("group", { name: "Outcome" })).toBeInTheDocument();
-    for (const label of ["Run", "Entity", "Reason", "Search"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open the run" })).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
+    expect(screen.getByRole("group", { name: "Status" })).toBeInTheDocument();
+    for (const label of ["Update", "Type", "Reason", "Search"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View update" })).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
   });
 });

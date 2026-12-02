@@ -26,9 +26,9 @@ export function SessionEndNotice() {
 
   if (end === null || warnFor !== end) return null;
   return (
-    <div role="status" className="mx-auto max-w-page px-6 pt-4">
-      <Notice tone="warn" icon={Clock} title={`Your session ends at ${f.clock(end)}.`}>
-        <p>Sign in again then; nothing is lost.</p>
+    <div role="status" className="mx-auto w-full max-w-page px-4 pt-4 sm:px-6">
+      <Notice tone="warn" icon={Clock} title={`You'll be signed out at ${f.clock(end)}`}>
+        <p>Save any changes before then. You can sign straight back in.</p>
       </Notice>
     </div>
   );

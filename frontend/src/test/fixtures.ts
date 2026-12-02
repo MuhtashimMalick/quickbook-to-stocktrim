@@ -21,7 +21,7 @@ export const cycle = (over: Partial<CycleOut> = {}): CycleOut => ({
 export const overview = (over: Partial<Overview> = {}): Overview => ({
   database: true,
   scheduler: { enabled: true, running: true, time: "02:00", every_days: 1, tz: "UTC", schedule_enabled: true, source: "database", next_run_at: "2026-11-20T02:00:00Z" },
-  last_cycle: cycle(),
+  last_cycle: cycle({ finished_at: new Date().toISOString() }), // recent, so the overview reads as up to date
   last_qbwc_contact: new Date(Date.now() - 120_000).toISOString(),
   last_qbwc_contact_age_seconds: 120,
   last_qbwc_auth_refused: null,

@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { ICON_SIZE } from "../lib/icons";
 import { useDrawerMotion } from "../lib/motion";
+import { ICON_BUTTON } from "./buttonClass";
 
 interface Props {
   open: boolean;
@@ -25,7 +26,7 @@ function Layer({ closing, onClose, title, description, returnFocus, children }: 
   useDrawerMotion(panel, overlay, closing, onClose);
   return (
     <>
-      <Dialog.Overlay ref={overlay} className="fixed inset-0 z-30 bg-ink/40" />
+      <Dialog.Overlay ref={overlay} className="fixed inset-0 z-30 bg-ink/30" />
       <Dialog.Content
         ref={panel}
         onCloseAutoFocus={(event) => {
@@ -35,21 +36,21 @@ function Layer({ closing, onClose, title, description, returnFocus, children }: 
             target.focus();
           }
         }}
-        className="fixed inset-y-0 right-0 z-40 flex w-full max-w-drawer flex-col overflow-y-auto border-l border-rule bg-sheet shadow-overlay"
+        className="fixed inset-y-0 right-0 z-40 flex w-full max-w-drawer flex-col overflow-y-auto bg-surface shadow-overlay sm:rounded-l-lg"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-rule px-4 py-3">
+        <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0">
-            <Dialog.Title className="font-display text-heading font-semibold">{title}</Dialog.Title>
+            <Dialog.Title className="text-heading">{title}</Dialog.Title>
             <Dialog.Description className="text-ink-muted">{description}</Dialog.Description>
           </div>
           <Dialog.Close
             aria-label="Close"
-            className="inline-flex size-row shrink-0 cursor-pointer items-center justify-center rounded-md border border-rule bg-sheet hover:border-ink"
+            className={`${ICON_BUTTON} -mr-2 -mt-1.5`}
           >
             <X size={ICON_SIZE} aria-hidden="true" />
           </Dialog.Close>
         </div>
-        <div className="flex-1 p-4">{children}</div>
+        <div className="flex-1 p-5">{children}</div>
       </Dialog.Content>
     </>
   );

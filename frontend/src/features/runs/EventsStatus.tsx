@@ -8,14 +8,14 @@ interface Q {
   refetch: () => Promise<unknown>;
 }
 
-/** Loading and error line for the (incremental) event queries: the events already shown stay visible when a poll fails. */
+/** Loading and error line for the (incremental) event queries: the activity already shown stays visible when a poll fails. */
 export function EventsStatus({ queries }: { queries: Q[] }) {
   const failed = queries.find((q) => q.isError);
   const loading = queries.some((q) => q.isPending && q.fetchStatus !== "idle");
   return (
     <>
-      {loading && <Loading label="Loading events" />}
-      {failed && <ErrorState title="Events could not be loaded" message="The newest events may be missing. Nothing else on this page is affected." onRetry={() => void Promise.all(queries.map((q) => q.refetch()))} />}
+      {loading && <Loading label="Loading activity" />}
+      {failed && <ErrorState title="Couldn't load the latest activity" message="Everything else on this page is up to date." onRetry={() => void Promise.all(queries.map((q) => q.refetch()))} />}
     </>
   );
 }

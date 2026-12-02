@@ -1,4 +1,4 @@
-import type { Status } from "../components/StatusStamp";
+import { STATUS, type Status } from "../components/statusMeta";
 
 const MAP: Record<string, Status> = {
   running: "running",
@@ -11,8 +11,11 @@ const MAP: Record<string, Status> = {
   cancelled: "cancelled",
 };
 
-/** Cycle and push-run statuses (plain strings in the API) to a stamp; anything new shows as "Unknown" rather than as a wrong word. */
+/** Cycle and push-run statuses (plain strings in the API) to a status pill; anything new shows as "Unknown" rather than as a wrong word. */
 export const stampFor = (status: string): Status => MAP[status] ?? "unknown";
 
-/** A push run that stopped early and may be resumed from the CLI (real runs only). */
+/** The same word the pill shows, for sentences and option lists. */
+export const statusWord = (status: string): string => STATUS[stampFor(status)].label;
+
+/** A push run that stopped early and may be resumed by support (real runs only). */
 export const RESUMABLE = ["interrupted", "cancelled", "failed", "done_with_failures"];

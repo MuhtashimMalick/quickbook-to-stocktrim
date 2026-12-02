@@ -3,12 +3,13 @@ import { useCopy } from "../lib/clipboard";
 import { ICON_SIZE } from "../lib/icons";
 import { Button } from "./Button";
 
-/** The exact CLI command for an action the web app does not offer, with a copy button. */
+/** A command for support to run (the web app does not offer the action), with a copy button. */
 export function CopyCommand({ command, label }: { command: string; label: string }) {
   const { copied, copy } = useCopy(); // clipboard blocked: the command stays selectable above
   return (
     <div className="space-y-2">
-      <pre tabIndex={0} aria-label={label} className="overflow-x-auto rounded-sm border border-rule bg-paper p-3 font-mono text-table">
+      <p className="text-sm font-medium">{label}</p>
+      <pre tabIndex={0} aria-label={label} className="overflow-x-auto rounded-sm bg-subtle p-3 font-mono text-xs">
         <code>{command}</code>
       </pre>
       <div className="flex items-center gap-3">
@@ -16,7 +17,7 @@ export function CopyCommand({ command, label }: { command: string; label: string
           <Copy size={ICON_SIZE} aria-hidden="true" />
           Copy command
         </Button>
-        <span role="status" className="text-table text-ink-muted">
+        <span role="status" className="text-sm text-ink-muted">
           {copied ? "Copied" : ""}
         </span>
       </div>

@@ -1,33 +1,32 @@
 import type { PushRunOut } from "../../api/types";
-import { Mono } from "../../components/Mono";
 import { ProgressBar } from "../../components/ProgressBar";
+import { countLabel, typeLabel } from "../../lib/labels";
 import { formatDuration } from "../../lib/time";
 import { useReasonTitle } from "./api";
 
 const sum = (c: Record<string, number>) => Object.values(c).reduce((a, b) => a + b, 0);
 
-/** Items sent for one entity out of all its items (done + failed + skipped + pending). */
+/** Records sent for one type out of all its records (sent + failed + skipped + waiting). */
 export function EntityProgress({ entity, counts, errors }: { entity: string; counts: Record<string, number>; errors?: Record<string, number> }) {
   const title = useReasonTitle();
   const total = sum(counts);
   const done = counts.done ?? 0;
+  const rest = ["failed", "skipped", "pending"].filter((k) => (counts[k] ?? 0) > 0).map((k) => `${(counts[k] ?? 0).toLocaleString("en-GB")} ${countLabel(k).toLowerCase()}`);
   return (
-    <li className="space-y-1">
+    <li className="space-y-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <span className="font-medium">{entity}</span>
-        <span className="text-table text-ink-muted">
-          <Mono>{done.toLocaleString("en-GB")}</Mono> of <Mono>{total.toLocaleString("en-GB")}</Mono> done
+        <span className="font-medium">{typeLabel(entity)}</span>
+        <span className="text-sm tabular-nums text-ink-muted">
+          {done.toLocaleString("en-GB")} of {total.toLocaleString("en-GB")} sent
         </span>
       </div>
-      <ProgressBar value={done} max={total} label={`${entity} progress`} />
-      <p className="text-table text-ink-muted">
-        failed <Mono>{counts.failed ?? 0}</Mono> · skipped <Mono>{counts.skipped ?? 0}</Mono> · pending <Mono>{counts.pending ?? 0}</Mono>
-      </p>
+      <ProgressBar value={done} max={total} label={`${typeLabel(entity)} progress`} />
+      {rest.length > 0 && <p className="text-sm tabular-nums text-ink-muted">{rest.join(" · ")}</p>}
       {errors && Object.keys(errors).length > 0 && (
-        <ul className="text-table text-failed">
+        <ul className="text-sm text-danger">
           {Object.entries(errors).map(([code, n]) => (
             <li key={code}>
-              {title(code)} <Mono>x{n}</Mono>
+              {title(code)} ({n.toLocaleString("en-GB")})
             </li>
           ))}
         </ul>
@@ -36,10 +35,10 @@ export function EntityProgress({ entity, counts, errors }: { entity: string; cou
   );
 }
 
-/** Per-entity progress rows of a push run, with the ETA while it runs. */
+/** Per-type progress rows of an update, with the time left while it runs. */
 export function RunProgress({ run }: { run: PushRunOut }) {
   const entities = Object.keys(run.counts);
-  if (entities.length === 0) return <p className="text-ink-muted">No items have been planned for this run.</p>;
+  if (entities.length === 0) return <p className="text-ink-muted">Nothing to send.</p>;
   return (
     <div className="space-y-3">
       <ul className="space-y-4">
@@ -47,7 +46,7 @@ export function RunProgress({ run }: { run: PushRunOut }) {
           <EntityProgress key={e} entity={e} counts={run.counts[e] ?? {}} errors={run.error_codes[e]} />
         ))}
       </ul>
-      {run.status === "running" && run.eta_seconds !== null && <p className="text-table text-ink-muted">About {formatDuration(run.eta_seconds * 1000)} left at the current rate.</p>}
+      {run.status === "running" && run.eta_seconds !== null && <p className="text-sm text-ink-muted">About {formatDuration(run.eta_seconds * 1000)} left.</p>}
     </div>
   );
 }

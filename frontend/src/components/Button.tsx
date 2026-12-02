@@ -1,21 +1,17 @@
 import type { ButtonHTMLAttributes, Ref } from "react";
-
-const VARIANTS = {
-  primary: "bg-accent text-accent-ink hover:bg-ink border-accent hover:border-ink",
-  secondary: "bg-sheet text-ink border-rule hover:border-ink",
-} as const;
+import { Link, type LinkProps } from "react-router";
+import { buttonClass, type ButtonVariant } from "./buttonClass";
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: keyof typeof VARIANTS;
+  variant?: ButtonVariant;
   ref?: Ref<HTMLButtonElement>;
 }
 
-export function Button({ variant = "primary", className = "", type = "button", ...rest }: Props) {
-  return (
-    <button
-      type={type}
-      className={`inline-flex h-row cursor-pointer items-center justify-center gap-2 rounded-md border px-4 font-medium disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
-      {...rest}
-    />
-  );
+export function Button({ variant, className, type = "button", ...rest }: Props) {
+  return <button type={type} className={buttonClass(variant, className)} {...rest} />;
+}
+
+/** A link that looks like a button (navigation, not an action). */
+export function ButtonLink({ variant = "secondary", className, ...rest }: LinkProps & { variant?: ButtonVariant }) {
+  return <Link className={buttonClass(variant, className)} {...rest} />;
 }

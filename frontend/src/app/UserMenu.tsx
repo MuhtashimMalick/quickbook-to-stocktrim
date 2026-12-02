@@ -36,19 +36,15 @@ export function UserMenu() {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-row cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-paper"
+        className="inline-flex h-control cursor-pointer items-center gap-2 rounded-sm px-2 font-medium text-ink-muted motion-safe:transition-colors hover:bg-subtle hover:text-ink"
       >
         <User size={ICON_SIZE} aria-hidden="true" />
-        <span>{state.username}</span>
+        <span className="max-sm:sr-only">{state.username}</span>
         <ChevronDown size={ICON_SIZE} aria-hidden="true" />
       </button>
       {open && (
-        <div className="absolute right-0 z-10 mt-1 min-w-40 rounded-md border border-rule bg-sheet py-1 shadow-overlay">
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="flex h-row w-full cursor-pointer items-center gap-2 px-3 text-left hover:bg-paper"
-          >
+        <div className="absolute right-0 z-20 mt-1 min-w-40 rounded-md border border-line bg-surface p-1 shadow-overlay">
+          <button type="button" onClick={() => void logout()} className="flex h-control w-full cursor-pointer items-center gap-2 rounded-sm px-3 text-left hover:bg-subtle">
             <LogOut size={ICON_SIZE} aria-hidden="true" />
             Sign out
           </button>

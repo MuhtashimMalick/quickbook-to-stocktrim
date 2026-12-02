@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 
-/** A ruled sheet. No shadow: separation comes from the rule and the paper/sheet contrast. */
-export function Panel({ title, children, className = "" }: { title?: string; children: ReactNode; className?: string }) {
+/** The card: white, softly edged, with an optional title row and actions beside it. */
+export function Panel({ title, actions, children, className = "" }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`border border-rule bg-sheet ${className}`}>
+    <section className={`min-w-0 rounded-lg border border-line bg-surface p-5 shadow-card ${className}`}>
       {title && (
-        <h2 className="border-b border-rule px-4 py-3 text-heading">{title}</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-heading">{title}</h2>
+          {actions}
+        </div>
       )}
-      <div className="p-4">{children}</div>
+      {children}
     </section>
   );
 }

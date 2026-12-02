@@ -14,7 +14,7 @@ export type LoginResult =
 
 interface AuthContextValue {
   state: AuthState;
-  /** true once a signed-in session was lost without the user asking (shows "You are signed out") */
+  /** true once a signed-in session was lost without the user asking (the login page then says the session ended) */
   expired: boolean;
   login: (username: string, password: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
