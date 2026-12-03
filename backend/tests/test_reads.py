@@ -18,6 +18,7 @@ ENTITIES = {
     "sites": [("InventorySite", False), ("ItemSites", True)],
     "sales_orders": [("SalesOrder", True)],
     "purchase_orders": [("PurchaseOrder", True)],
+    "unit_of_measure_sets": [("UnitOfMeasureSet", False)],
 }
 
 
@@ -156,7 +157,7 @@ def test_fixtures_saved_over_http(env):
     assert "<CustomerRet>" in (fx / "Customer_rs.xml").read_text()
 
 
-LIST_READS = {"Customer", "Vendor", "ItemInventory", "ItemInventoryAssembly", "ItemNonInventory", "ItemService", "ItemOtherCharge"}
+LIST_READS = {"Customer", "Vendor", "ItemInventory", "ItemInventoryAssembly", "ItemNonInventory", "ItemService", "ItemOtherCharge", "UnitOfMeasureSet"}
 
 
 @pytest.mark.parametrize("job_type", READ_JOB_TYPES)
@@ -166,7 +167,9 @@ def test_active_status_all_only_on_list_queries(env, job_type):
     env.run(qb)
     for entity, _ in ENTITIES[job_type]:
         rq = seen_for(qb, entity)[0]
-        if entity in LIST_READS:
+        if entity == "UnitOfMeasureSet":
+            assert "<ActiveStatus>All</ActiveStatus>" in rq and "MaxReturned" not in rq
+        elif entity in LIST_READS:
             assert "<MaxReturned>100</MaxReturned><ActiveStatus>All</ActiveStatus>" in rq
         else:
             assert "ActiveStatus" not in rq

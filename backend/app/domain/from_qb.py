@@ -82,6 +82,7 @@ def parse_product(p: dict[str, Any], kind: Literal["inventory", "assembly"], key
         quantity_on_order=_dec(p.get("QuantityOnOrder"), "QuantityOnOrder"), reorder_point=_dec(p.get(bp := "BuildPoint" if kind == "assembly" else "ReorderPoint"), bp),
         max_stock=_dec(p.get("Max"), "Max"), preferred_vendor_list_id=_s(vendor.get("ListID")),
         manufacturer_part_number=_s(p.get("ManufacturerPartNumber")), is_active=_active(p),
+        unit_set_list_id=_s(first_dict(p.get("UnitOfMeasureSetRef")).get("ListID")),
     )
 
 

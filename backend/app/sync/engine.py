@@ -27,6 +27,7 @@ from ..domain.from_qb import load_snapshot, stream_payloads
 from ..domain.keys import norm, resolve_customers, resolve_products, resolve_suppliers
 from ..models import BomEdge as BomEdgeRow
 from ..models import PushedItem, PushExclusion, PushItem, PushRun, utcnow
+from ..po_writeback.states import link_refs
 from ..preflight.report import PreflightOptions, build_report
 from ..runlog import event
 from ..stocktrim.api import StockTrimApi
@@ -111,6 +112,7 @@ class Built:
     quantities: dict[str, Decimal]  # bom_edge_key -> planned quantity (exact Decimal, already rounded to StockTrim's 5 decimals)
     exclusions: list[Excl] = field(default_factory=list)  # what the plan leaves out (push_exclusion rows)
     aged_orders: set[str] = field(default_factory=set)  # TxnIDs of the sales orders still in QuickBooks but dated before the window
+    po_deleted: list[str] = field(default_factory=list)  # TxnIDs that po_link knows but the purchase-order snapshot no longer holds (reported only)
 
 
 def history_start(settings: Settings, today: Optional[date] = None) -> date:
@@ -131,6 +133,7 @@ def build_plan(settings: Settings, steps: "tuple[str, ...] | list[str]" = (), si
     with session_scope() as s:
         snap = load_snapshot(s, settings.product_key_field)
         orders = {n: list(stream_payloads(s, e)) for n, e in (("sales_orders", "SalesOrder"), ("purchase_orders", "PurchaseOrder")) if n in steps}
+        links = link_refs(s, stocktrim_target(settings)) if "purchase_orders" in steps else []
     sup = resolve_suppliers(snap.suppliers)
     prod = resolve_products(snap.products, sup)
     bom = plan_bom(prod, snap.assemblies, unusable_list_ids={i.ref for i in snap.issues})
@@ -139,12 +142,18 @@ def build_plan(settings: Settings, steps: "tuple[str, ...] | list[str]" = (), si
     excl = domain_exclusions(sup, prod, cust, bom, snap.issues)
     sku_of = {p.list_id: p.sku for p in prod.ok}
     aged: set[str] = set()
+    deleted: list[str] = []
     if "sales_orders" in orders:
         plan.sales_orders, plan.order_stats["sales_orders"] = sales_order_lines(orders["sales_orders"], sku_of, {c.list_id for c in cust.ok}, since or history_start(settings), excl, aged)
     if "purchase_orders" in orders:
-        plan.purchase_orders, plan.order_stats["purchase_orders"] = purchase_orders(orders["purchase_orders"], sku_of, {s.list_id: s.code for s in sup.ok}, excl)
+        plan.purchase_orders, plan.order_stats["purchase_orders"] = purchase_orders(orders["purchase_orders"], sku_of, {s.list_id: s.code for s in sup.ok}, excl, links, plan.po_txn_ids)
+        if orders["purchase_orders"]:  # an empty snapshot may simply never have been read
+            deleted = sorted({x.txn_id for x in links if x.txn_id} - {str(p.get("TxnID")) for p in orders["purchase_orders"]})
+        if deleted:  # never recreated in QuickBooks; StockTrim keeps its PO
+            plan.order_stats["purchase_orders"]["linked_missing"] = len(deleted)
+            log.warning("%d linked purchase order(s) are no longer in QuickBooks", len(deleted))
     return Built(plan, {p.sku: p.list_id for p in prod.ok}, bom,
-                 {bom_edge_key(e.parent_sku, e.component_sku): e.quantity for es in bom.edges_by_parent.values() for e in es}, excl, aged)
+                 {bom_edge_key(e.parent_sku, e.component_sku): e.quantity for es in bom.edges_by_parent.values() for e in es}, excl, aged, deleted)
 
 
 def payload_hash(req: Any) -> str:
@@ -311,7 +320,8 @@ def compute_diff(target: str, built: Built, steps: list[str], exists: dict[str, 
         d.vanished_refs[st] = [r for n, (_, r, _) in sorted(led.items()) if n not in keys and n not in aged and r]
         d.requeued[st] = out["requeued"]
         d.stats[st] = {**{n: len(v) for n, v in out.items()}, "vanished": len(gone) - len(aged), **({"aged_out": len(aged)} if st == "sales_orders" else {}),
-                       **({"inexact": _inexact(target)} if st == "products" else {})}
+                       **({"inexact": _inexact(target)} if st == "products" else {}),
+                       **({"linked_missing": len(built.po_deleted), "linked_missing_list_ids": built.po_deleted[:SAMPLE_LIMIT]} if st == "purchase_orders" and built.po_deleted else {})}
         push = {*out["new"], *out["changed"], *out["requeued"]}
         d.sel[st] = [k for k, _ in plan if k in push]  # plan order
     d.so_calls = len(so_chunks(d.sel.get("sales_orders", []), dict(built.plan.sales_orders)))
@@ -334,7 +344,7 @@ def _insert_items(run_id: UUID, built: Built, steps: list[str], target: str, dif
         else:
             keys = diff.sel[st] if diff else [k for k, _ in getattr(built.plan, PLAN_ATTR[st])]
         ref = {"suppliers": lambda k: reqs["suppliers"][k].external_id, "products": lambda k: built.list_ids[k], "customers": lambda k: k,  # customer code == QuickBooks ListID
-               "sales_orders": lambda k: k.split(":")[0], "purchase_orders": lambda k: k[3:],  # TxnID of the order
+               "sales_orders": lambda k: k.split(":")[0], "purchase_orders": lambda k: built.plan.po_txn_ids[k],  # TxnID of the order
                "bom": lambda k: built.list_ids.get(json.loads(k)[0])}[st]
         rows += [{"run_id": run_id, "entity": ENTITY[st], "key": k, "ref": ref(k), "action": "delete" if k in gone else "upsert"} for k in keys]
     with session_scope() as s:
@@ -446,7 +456,7 @@ class _Run:
         """ONE transaction: the push_item is `done` and its pushed_item ledger row stands with it. The hash is that of what was actually SENT (`sent`, default the planned
         payload): a product pushed without its supplier link / clamped therefore never equals the plan and is re-sent by the next sync (NULL means only 'unknown' = backfill)."""
         ref = {"supplier": lambda k: self.reqs["supplier"][k].external_id, "product": lambda k: self.built.list_ids[k], "customer": lambda k: k,
-               "sales_order_line": lambda k: k.split(":")[0], "purchase_order": lambda k: k[3:]}[entity]
+               "sales_order_line": lambda k: k.split(":")[0], "purchase_order": lambda k: self.built.plan.po_txn_ids[k]}[entity]
         rows = [{"target": self.target, "entity": entity, "key": k, "ref": ref(k), "payload_hash": payload_hash(sent if sent is not None else self.reqs[entity][k]),
                  "last_run_id": self.id, "pushed_at": utcnow()} for k in keys]
         stale = self._stale(entity, keys)

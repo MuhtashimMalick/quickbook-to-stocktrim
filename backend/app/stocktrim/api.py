@@ -1,6 +1,7 @@
 """One typed method per StockTrim endpoint we use. Behaviour notes come from the live probe: backend/docs/stocktrim-api-notes.md."""
 from collections.abc import Callable, Iterable
 from typing import Any, Optional, Union
+from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -130,6 +131,12 @@ class StockTrimApi:
     def list_purchase_orders(self, page: Optional[int] = None, page_size: Optional[int] = None, status: Optional[str] = None) -> list[PurchaseOrderResponse]:
         r = self.c.request("GET", "/api/V2/PurchaseOrders", params={"page": page, "pageSize": page_size, "status": status})
         return _parse(_POS, r)
+
+    def get_purchase_order(self, reference: str) -> Optional[PurchaseOrderResponse]:
+        """One order whose clientReferenceNumber OR referenceNumber is `reference` (exact, any case): check which one came back.
+        v1 GET ?referenceNumber= does not find orders by their referenceNumber (see docs/stocktrim-api-notes.md section 7)."""
+        r = self._or_none("GET", f"/api/V2/PurchaseOrders/{quote(reference, safe='')}", identifier=reference)
+        return _parse(PurchaseOrderResponse, r, reference) if r else None
 
     def post_purchase_order(self, po: PurchaseOrderRequest) -> PurchaseOrderResponse:
         r = self.c.request("POST", "/api/PurchaseOrders", json=po.payload(), identifier=po.client_reference_number)

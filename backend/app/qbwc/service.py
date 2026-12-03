@@ -118,6 +118,24 @@ class LoggingQBWCService(QBWCService):
             logger.warning("unparseable SOAP request: %d chars, receiveResponseXML=%s", len(body), "receiveResponseXML" in str(body))
             return super().dispatch(body)
         _emit("->", call.method, _describe(call))
+        if call.method == "sendRequestXML" and "strCompanyFileName" in call.params:
+            # One update is bound to one company file (the purchase-order gate compares it). qbwc-kit builds the next request before this call
+            # says which file it is for, so a different name ends the update here, before a prepared write is handed out. An empty name is
+            # dropped so that qbwc-kit keeps the one already reported (never reported = the gate refuses).
+            reported = call.params["strCompanyFileName"]
+            if not reported:
+                body = soap.build_request(call.method, [(k, v) for k, v in call.params.items() if k != "strCompanyFileName"])
+            else:
+                try:
+                    session = self.store.get(call.get("ticket"))
+                except UnknownTicket:
+                    session = None
+                if session and session.context.company_file and session.context.company_file.casefold() != reported.casefold():
+                    session.record_error("the company file changed during the update; nothing more is sent")
+                    logger.error("company file changed during session %s: no further requests", session.ticket[:8])
+                    result = soap.build_response(call.method, "")
+                    _emit("<-", call.method, _summary(call.method, result))
+                    return result
         if call.method == "receiveResponseXML":
             raw = call.get("response")  # real QBWC always sends named parameters (qbwc-kit also falls back to positional(1))
             try:

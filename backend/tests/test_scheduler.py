@@ -121,8 +121,8 @@ def test_full_cycle_done_queues_once_and_never_acknowledges(h, calls):
     products(h, 2)
     row = h.cycle()
     assert (row.status, row.reason, row.trigger) == ("done", None, "schedule") and row.finished_at and row.push_run_id
-    assert n_jobs() - base_jobs == 7 and n_jobs("sites") == 1  # the 7 read types, once each; sites is not scheduled
-    assert row.summary["read_jobs"] == {"queued": 7, "reused": 0} and row.summary["planned_calls"] == 2
+    assert n_jobs() - base_jobs == 8 and n_jobs("sites") == 1  # the 8 read types, once each; sites is not scheduled
+    assert row.summary["read_jobs"] == {"queued": 8, "reused": 0} and row.summary["planned_calls"] == 2
     assert row.summary["push"] == {"run_id": str(row.push_run_id), "status": "done", "items": {"done": 2, "failed": 0}}
     assert sum(h.fake.posts.values()) - before == 2  # exactly the two changed products were pushed
     with session_scope() as s:
@@ -158,11 +158,11 @@ def test_read_timeout_aborts_and_pending_jobs_are_not_duplicated(h):
     h.on_poll = lambda h: None  # the Web Connector never connects
     jobs.create_job("customers")  # still queued from an earlier cycle
     row = h.cycle()
-    assert (row.status, row.reason) == ("aborted", "read_timeout") and row.summary["read_jobs_pending"] == 7
-    assert row.summary["read_jobs"] == {"queued": 6, "reused": 1} and n_jobs("customers") == 2 and n_jobs() - base == 7  # the earlier job is waited for, not doubled
+    assert (row.status, row.reason) == ("aborted", "read_timeout") and row.summary["read_jobs_pending"] == 8
+    assert row.summary["read_jobs"] == {"queued": 7, "reused": 1} and n_jobs("customers") == 2 and n_jobs() - base == 8  # the earlier job is waited for, not doubled
     assert h.clock.t - datetime(2026, 11, 18, 1, 0, tzinfo=UTC) >= timedelta(hours=6) and h.polls >= 6 * 120
     again = h.cycle()  # all 7 are still queued: nothing new is queued
-    assert again.summary["read_jobs"] == {"queued": 0, "reused": 7} and n_jobs() - base == 7
+    assert again.summary["read_jobs"] == {"queued": 0, "reused": 8} and n_jobs() - base == 8
     assert [a["cycle_status"] for a in h.alerts] == ["aborted", "aborted"]
     assert not any(row.push_run_id for row in (row, again))
 
@@ -171,7 +171,7 @@ def test_read_job_error_aborts(h):
     h.baseline()
     h.on_poll = lambda h: h.connect(lambda xml: rs_error("CustomerQueryRs", 3000) if "CustomerQueryRq" in xml else h.qb(xml))
     row = h.cycle()
-    assert (row.status, row.reason) == ("aborted", "read_job_failed") and row.summary["read_jobs"]["queued"] == 7 and "customers" in row.summary["failed_jobs"]
+    assert (row.status, row.reason) == ("aborted", "read_job_failed") and row.summary["read_jobs"]["queued"] == 8 and "customers" in row.summary["failed_jobs"]
     assert h.alerts[0]["reason"] == "read_job_failed"
 
 

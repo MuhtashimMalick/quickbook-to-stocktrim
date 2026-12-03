@@ -4,7 +4,7 @@ from typing import Literal, Optional
 from urllib.parse import urlparse
 from uuid import UUID
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .domain.models import NegativeStockPolicy, ProductKeyField
@@ -45,6 +45,11 @@ class Settings(DatabaseSettings):
     qwc_support_url: Optional[str] = None
     run_every_n_seconds: int = Field(600, ge=60)
     writes_enabled: bool = False
+    # PO write-back (StockTrim Approved PO -> QuickBooks PO): off by default; an empty company file = refuse to send
+    po_writeback_enabled: bool = False
+    po_writeback_company_file: str = ""  # exact path of the only company file POs may be written to
+    po_writeback_max_per_send: int = Field(25, ge=1, le=100)
+    po_qb_max_attempts: int = Field(5, ge=1, le=20)
     max_qbxml_version: str = "16.0"
     page_size: int = Field(100, ge=1, le=1000)
     fixtures_dir: Path = Path("fixtures/qbxml")
@@ -72,7 +77,7 @@ class Settings(DatabaseSettings):
     scheduler_enabled: bool = False
     sync_daily_at: str = Field("02:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # HH:MM in scheduler_tz
     scheduler_tz: str = "UTC"
-    scheduler_read_jobs: str = "customers,vendors,items,other_items,assemblies,sales_orders,purchase_orders"  # comma-separated QuickBooks read job types (sites is unsupported on this client)
+    scheduler_read_jobs: str = "customers,vendors,items,other_items,assemblies,sales_orders,purchase_orders,unit_of_measure_sets"  # comma-separated QuickBooks read job types (sites is unsupported on this client)
     scheduler_read_timeout_hours: float = Field(6, gt=0)
     scheduler_allow_production: bool = False  # production: the cycle's real run needs this, else it ends dry_run_only
     sync_max_planned_calls: int = Field(2000, ge=1)  # ~3x a normal daily volume; raise it only for a supervised run
@@ -91,12 +96,12 @@ class Settings(DatabaseSettings):
             raise ValueError("admin_token is still the example placeholder; generate one with openssl rand -hex 24")
         return self
 
-    @field_validator("qbwc_company_file")
+    @field_validator("qbwc_company_file", "po_writeback_company_file")
     @classmethod
-    def _check_company_file(cls, v: str) -> str:
+    def _check_company_file(cls, v: str, info: ValidationInfo) -> str:
         v = v.strip()
         if len(v) > 260 or any(ord(c) < 32 or ord(c) == 127 for c in v):
-            raise ValueError("qbwc_company_file must be at most 260 characters without control characters")
+            raise ValueError(f"{info.field_name} must be at most 260 characters without control characters")
         return v
 
     @field_validator("scheduler_tz")

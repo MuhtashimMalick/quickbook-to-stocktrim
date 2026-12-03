@@ -60,7 +60,7 @@ def test_a_full_cycle_writes_its_events_in_order(h):
     assert codes(cycle_id=row.id) == ["cycle_started", "reads_queued", "waiting_for_web_connector", "reads_done", "snapshot_fresh", "dry_run_planned", "real_run_started", "cycle_finished"]
     with session_scope() as s:
         ev = {e.code: e for e in s.scalars(select(RunEvent).where(RunEvent.cycle_id == row.id))}
-    assert ev["cycle_started"].actor == "scheduler" and ev["reads_queued"].counts == {"queued": 7, "reused": 0} and ev["dry_run_planned"].counts["planned_calls"] == 2
+    assert ev["cycle_started"].actor == "scheduler" and ev["reads_queued"].counts == {"queued": 8, "reused": 0} and ev["dry_run_planned"].counts["planned_calls"] == 2
     assert ev["real_run_started"].run_id == row.push_run_id and ev["cycle_finished"].level == "info"
     run = [c for c in codes(run_id=row.push_run_id) if c != "real_run_started"]  # the run's own events: started, a start/finish pair per step, finished
     assert run[0] == "run_started" and run[-1] == "run_finished" and run.count("step_started") == run.count("step_finished") == 6

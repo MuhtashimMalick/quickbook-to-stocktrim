@@ -182,6 +182,10 @@ class SettingsOut(M):
     history_retention_days: int
     version: Optional[str]  # APP_VERSION or GIT_SHA from the environment, when the image sets one
     users: list[UserOut]
+    po_writeback_enabled: bool
+    po_writeback_company_file_configured: bool  # never the path
+    po_writeback_max_per_send: int
+    po_qb_max_attempts: int
 
 
 @router.get("/settings", response_model=SettingsOut)
@@ -195,7 +199,9 @@ def get_settings(request: Request) -> Any:
         scheduler_allow_production=st.scheduler_allow_production, schedule=ScheduleSummary(source=source, **schedule.model_dump(include={"enabled", "every_days", "time", "tz"})), sync_max_planned_calls=st.sync_max_planned_calls,
         stocktrim_host=urlparse(st.stocktrim_base_url).hostname, stocktrim_max_rps=st.stocktrim_max_rps, read_jobs=sch.types, sales_history_years=st.sales_history_years,
         negative_stock_policy=st.negative_stock_policy, alert_webhook_configured=st.alert_webhook is not None, qbwc_company_file_configured=bool(st.qbwc_company_file), history_retention_days=st.history_retention_days,
-        version=os.environ.get("APP_VERSION") or os.environ.get("GIT_SHA") or None, users=users)
+        version=os.environ.get("APP_VERSION") or os.environ.get("GIT_SHA") or None, users=users,
+        po_writeback_enabled=st.po_writeback_enabled, po_writeback_company_file_configured=bool(st.po_writeback_company_file),
+        po_writeback_max_per_send=st.po_writeback_max_per_send, po_qb_max_attempts=st.po_qb_max_attempts)
 
 
 # ---- overview

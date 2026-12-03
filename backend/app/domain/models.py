@@ -58,6 +58,7 @@ class Product(BaseModel):
     preferred_vendor_code: Optional[str] = None  # the pushable Vendor key; set ONLY by resolve_products
     preferred_vendor_list_id: Optional[str] = None
     manufacturer_part_number: Optional[str] = None
+    unit_set_list_id: Optional[str] = None  # UnitOfMeasureSetRef (PO write-back sends the base unit)
     is_active: bool = True
 
 

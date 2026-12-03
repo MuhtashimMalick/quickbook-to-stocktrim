@@ -4,14 +4,15 @@ from typing import Any, Optional
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 
 from ..db import session_scope
 from ..jobs import log_event
 from ..models import QBRecord, utcnow
 
 
-def upsert_records(entity: str, records: Sequence[dict[str, Any]], job_id: Optional[int]) -> int:
-    """Bulk upsert on (entity, qb_id); one short transaction per call (called once per page, so memory stays flat)."""
+def upsert_records(entity: str, records: Sequence[dict[str, Any]], job_id: Optional[int], session: Optional[Session] = None) -> int:
+    """Bulk upsert on (entity, qb_id); one short transaction per call (called once per page, so memory stays flat), or inside `session`."""
     keyed = {}
     for rec in records:
         qb_id = rec.get("TxnID") or rec.get("ListID")
@@ -31,8 +32,11 @@ def upsert_records(entity: str, records: Sequence[dict[str, Any]], job_id: Optio
         index_elements=["entity", "qb_id"],
         set_={c: stmt.excluded[c] for c in ("edit_sequence", "time_modified", "payload", "job_id", "synced_at")},
     )
-    with session_scope() as s:
-        s.execute(stmt)
+    if session is not None:
+        session.execute(stmt)
+    else:
+        with session_scope() as s:
+            s.execute(stmt)
     return len(keyed)
 
 

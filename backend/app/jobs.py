@@ -3,7 +3,7 @@ import logging
 from collections.abc import Collection, Iterable
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from .db import session_scope
 from .models import Job, SyncLog, utcnow
@@ -30,24 +30,18 @@ def get_job(job_id: int) -> Optional[Job]:
         return s.get(Job, job_id)
 
 
-def get_job_by_key(key: str) -> Optional[Job]:
-    with session_scope() as s:
-        return s.scalars(select(Job).where(Job.idempotency_key == key)).first()
-
-
-def requeue_job(job_id: int) -> Job:
-    with session_scope() as s:
-        job = s.get(Job, job_id)
-        assert job is not None
-        job.status, job.status_message, job.finished_at = "queued", None, None
-        return job
-
-
 def mark_running(job_id: int) -> None:
     with session_scope() as s:
         job = s.get(Job, job_id)
         assert job is not None
         job.status, job.attempts = "running", job.attempts + 1
+
+
+def claim_job(job_id: int) -> bool:
+    """queued -> running, atomically; False = it was not queued."""
+    with session_scope() as s:
+        stmt = update(Job).where(Job.id == job_id, Job.status == "queued").values(status="running", attempts=Job.attempts + 1, updated_at=utcnow())
+        return s.execute(stmt).rowcount == 1
 
 
 def set_job_status(job_id: int, status: str, message: Optional[str] = None, result: Optional[dict[str, Any]] = None) -> None:
@@ -67,12 +61,12 @@ def fail_running_jobs(job_ids: Iterable[int], message: str) -> None:
             job.status, job.status_message, job.finished_at = "error", message, utcnow()
 
 
-def recover_interrupted(write_job_types: Collection[str]) -> int:
-    """Startup: nothing can still be running. Reads become error; writes are re-queued (idempotent by RefNumber)."""
+def recover_interrupted(requeue_job_types: Collection[str]) -> int:
+    """Startup: nothing can still be running. The idempotent writes are re-queued; everything else becomes error."""
     with session_scope() as s:
         stuck = list(s.scalars(select(Job).where(Job.status == "running")))
         for job in stuck:
-            if job.job_type in write_job_types:
+            if job.job_type in requeue_job_types:
                 job.status, job.status_message, job.finished_at = "queued", "requeued after restart", None
             else:
                 job.status, job.status_message, job.finished_at = "error", "interrupted by restart", utcnow()

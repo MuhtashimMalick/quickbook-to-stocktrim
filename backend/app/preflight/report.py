@@ -22,9 +22,11 @@ from ..domain.from_qb import load_snapshot
 from ..domain.keys import norm, resolve_customers, resolve_products, resolve_suppliers
 from ..domain.models import Issue
 from ..models import QBRecord
+from ..po_writeback.states import link_refs
 from ..stocktrim.api import StockTrimApi
 from ..stocktrim.client import StockTrimClient, read_only_guard
 from ..stocktrim.errors import StockTrimConfigError, StockTrimError
+from ..stocktrim.target import stocktrim_target
 from .schema import PreflightReport
 from .stocktrim_inventory import Ledger, Pairs, inventory
 
@@ -170,6 +172,8 @@ def build_report(settings: Settings, opts: PreflightOptions, client_kw: Optional
     sink = {} if sink is None else sink
     with session_scope() as s:  # released before the (slow) StockTrim reads
         qb, keys, snap = qb_report(s, settings.product_key_field, opts.sample_limit)
+        if ledger is not None:  # StockTrim orders in po_link (this account) are ours, not foreign
+            ledger = {**ledger, "purchase_orders": ledger.get("purchase_orders", set()) | {norm(x.client_ref) for x in link_refs(s, stocktrim_target(settings))}}
     st, facts = _stocktrim(settings, opts, keys, client_kw or {}, ledger, sink)
     fip = foreign_in_plan(sink, keys)
     fh = foreign_hash(sink, fip)

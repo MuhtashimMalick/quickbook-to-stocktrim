@@ -1,13 +1,16 @@
 """Admin API call from inside the container (the only place TunnelGate accepts it): python -m app.cli GET /jobs
-PUT/POST with a body: echo '{"quantity": 5}' | python -m app.cli POST /jobs/create_test_po --json
+PUT/POST with a body: echo '{...}' | python -m app.cli POST /preflight --json
+Purchase orders by their marker (CLI only; runs at the next Web Connector update): python -m app.cli po get ST:<ref> [--since YYYY-MM-DD] | po delete ST:<ref> [--confirm <TxnID>] | po adopt ST:<ref> --confirm <TxnID> | po unblock ST:<ref>
 Admin-UI users (direct DB access, no HTTP; the password is prompted, never an argument): python -m app.cli users add|passwd|disable|enable <username> / users list
 OpenAPI of the proxy-reachable routes: python -m app.cli openapi"""
 import argparse
 import getpass
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
+from datetime import date
 
 
 def users(argv):
@@ -61,6 +64,54 @@ def users(argv):
     print(f"{a.action} {name}: ok")
 
 
+def po(argv):
+    """get / delete / adopt queue a Web Connector job directly in the database; unblock clears the 'Other1 not kept' stop. There is no HTTP route for any of them."""
+    from sqlalchemy import func, update  # noqa: PLC0415
+
+    from . import jobs  # noqa: PLC0415
+    from .config import DatabaseSettings  # noqa: PLC0415
+    from .db import init_engine, session_scope  # noqa: PLC0415
+    from .models import PoLink  # noqa: PLC0415
+    from .po_writeback.identity import parse_marker  # noqa: PLC0415
+    from .po_writeback.qbjobs import ADOPT_JOB, DELETE_JOB, GET_JOB  # noqa: PLC0415
+
+    ap = argparse.ArgumentParser(prog="python -m app.cli po", description="Look up, delete or adopt ONE QuickBooks purchase order by its ST:<ref> marker (header Other1).")
+    ap.add_argument("action", choices=["get", "delete", "adopt", "unblock"])
+    ap.add_argument("marker", help="the whole value, e.g. ST:PO-123")
+    ap.add_argument("--confirm", metavar="TxnID", help="delete: really delete this TxnID (without it: preview); adopt: required")
+    ap.add_argument("--since", metavar="YYYY-MM-DD", help="get only: the add's own query, purchase orders modified since this day")
+    a = ap.parse_args(argv)
+    if a.since is not None:
+        try:
+            valid = a.action == "get" and date.fromisoformat(a.since).isoformat() == a.since
+        except ValueError:
+            valid = False
+        if not valid:
+            ap.error("--since is for get only and takes a date, YYYY-MM-DD")
+    if parse_marker(a.marker) is None or set("*?%,;") & set(a.marker):
+        ap.error("give one whole ST:<ref> value (no wildcards, lists or RefNumbers)")
+    if a.confirm is not None and (a.action not in ("delete", "adopt") or not re.fullmatch(r"[0-9A-Za-z-]{1,36}", a.confirm)):
+        ap.error("--confirm is for delete and adopt only and takes one TxnID")
+    if a.action == "adopt" and a.confirm is None:
+        ap.error("adopt needs --confirm <TxnID> (take it from po get)")
+    init_engine(DatabaseSettings().database_url)
+    if a.action == "unblock":
+        with session_scope() as s:  # a person has checked that order in QuickBooks; the row stays `created`
+            stmt = update(PoLink).where(func.lower(PoLink.qb_other1) == a.marker.lower(), PoLink.error_code == "qb_marker_mismatch").values(error_code=None)
+            if not s.execute(stmt).rowcount:
+                sys.exit("nothing to clear for this value")
+        print(f"cleared the marker block of {a.marker}")
+        return
+    if a.action == "adopt":
+        job = jobs.create_job(ADOPT_JOB, {"marker": a.marker, "confirm": a.confirm})
+    elif a.confirm is not None:
+        job = jobs.create_job(DELETE_JOB, {"marker": a.marker, "confirm": a.confirm})
+    else:
+        job = jobs.create_job(GET_JOB, {"marker": a.marker, "preview_delete": a.action == "delete", **({"since": a.since} if a.since else {})})
+    print(f"queued job {job.id} ({'DELETE' if a.confirm and a.action == 'delete' else 'adopt: changes only our records' if a.action == 'adopt' else 'read only'}). It runs at the next Web Connector update.")
+    print(f"result: docker compose exec -T app python -m app.cli GET /jobs/{job.id}")
+
+
 def prune(argv):
     from .config import Settings  # noqa: PLC0415
     from .db import init_engine  # noqa: PLC0415
@@ -91,6 +142,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["openapi"]:
         return openapi(argv[1:])
+    if argv[:1] == ["po"]:
+        return po(argv[1:])
     if argv[:1] == ["prune"]:
         return prune(argv[1:])
     if argv[:1] == ["users"]:

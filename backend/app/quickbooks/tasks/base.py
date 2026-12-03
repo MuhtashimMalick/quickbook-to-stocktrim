@@ -50,12 +50,22 @@ class JobTask:
         self.job_id, self.params, self.settings = job_id, params or {}, settings
         self.name = f"{self.job_type}#{job_id}"
         self._saved: set[str] = set()
+        self.started = False  # only a task that ran may be failed when its session ends
+
+    @classmethod
+    def refused(cls, job_id: int, message: str) -> None:
+        """A queued job that will not be run at all."""
+        jobs.set_job_status(job_id, "error", message)
 
     def execute(self, ctx: TaskContext) -> Flow:
         raise NotImplementedError
 
     def run(self, ctx: TaskContext) -> Generator[QBXMLRequest, ResponseSet, None]:
-        jobs.mark_running(self.job_id)
+        if not self.is_write:
+            jobs.mark_running(self.job_id)
+        elif not jobs.claim_job(self.job_id):
+            return  # another session runs it, or it was cancelled: a write never runs twice at once
+        self.started = True
         try:
             outcome = yield from self.execute(ctx)
         except Exception as exc:  # never crash the session

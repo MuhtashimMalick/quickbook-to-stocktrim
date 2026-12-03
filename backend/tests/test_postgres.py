@@ -16,7 +16,7 @@ from app.db import Base, session_scope
 from app.models import Job
 from app.quickbooks import snapshot
 from app.quickbooks import tasks as qb_tasks
-from app.quickbooks.tasks import WRITE_JOB_TYPES
+from app.quickbooks.tasks import REQUEUE_JOB_TYPES
 from app.quickbooks.tasks import base as tasks_base
 from app.quickbooks.tasks.base import QuerySpec
 
@@ -308,18 +308,6 @@ def test_failed_second_spec_keeps_its_old_rows_but_first_is_pruned(env):
     assert keys(env, "ItemSites") == ["ItemSites-0", "ItemSites-1"]
 
 
-def test_test_po_survives_following_full_purchase_orders_read(make_env):
-    env = make_env(writes=True)
-    env.queue("create_test_po", {"vendor_list_id": "V1", "item_list_id": "I1", "quantity": "5", "rate": "2.5", "idempotency_key": "k1"})
-    qb = QB()
-    env.run(qb)
-    before = keys(env, "PurchaseOrder")
-    assert len(before) == 1
-    env.queue("purchase_orders")
-    env.run(qb)  # QuickBooks now returns the PO it just stored
-    assert keys(env, "PurchaseOrder") == before
-
-
 # ---- startup recovery ---------------------------------------------------------------------------
 
 def _status(job_id):
@@ -327,15 +315,15 @@ def _status(job_id):
 
 
 def test_recover_interrupted(env):
-    read, write, done, queued = (jobs.create_job(t).id for t in ("customers", "create_test_po", "vendors", "items"))
+    read, write, done, queued = (jobs.create_job(t).id for t in ("customers", "stocktrim_po_add", "vendors", "items"))
     for j in (read, write):
         jobs.mark_running(j)
     jobs.set_job_status(done, "done")
-    assert jobs.recover_interrupted(WRITE_JOB_TYPES) == 2
+    assert jobs.recover_interrupted(REQUEUE_JOB_TYPES) == 2
     assert [_status(j) for j in (read, write, done, queued)] == ["error", "queued", "done", "queued"]
     assert jobs.get_job(read).status_message == "interrupted by restart" and jobs.get_job(read).finished_at
     assert jobs.get_job(write).finished_at is None
-    assert jobs.recover_interrupted(WRITE_JOB_TYPES) == 0
+    assert jobs.recover_interrupted(REQUEUE_JOB_TYPES) == 0
 
 
 def test_lifespan_runs_recovery(env):

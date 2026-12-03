@@ -30,6 +30,7 @@ POLL_SECONDS = 30
 WAITING_EVENT_EVERY = timedelta(minutes=15)  # one waiting_for_web_connector event per this long
 LEDGER_OF = {"customers": "customer", "vendors": "supplier", "items": "product", "assemblies": "bom_edge", "sales_orders": "sales_order_line", "purchase_orders": "purchase_order"}  # read type -> what it feeds
 PUSH_FAILED = {"done_with_failures", "failed", "interrupted", "cancelled"}
+OPTIONAL_READS = ("sites", "unit_of_measure_sets")  # feed nothing the sync pushes: a failed, unsupported or empty one never aborts a cycle
 
 
 class CycleBusy(Exception):
@@ -375,7 +376,7 @@ class Scheduler:
         target = stocktrim_target(s_)
         empty, stale = [], []
         for t in self.types:
-            if t == "sites":
+            if t in OPTIONAL_READS:
                 continue
             m = max((newest[e] for e in ENTITY_ALIASES[t] if e in newest), default=None)
             if m is None:
@@ -441,7 +442,7 @@ class Scheduler:
     def _reads_done(self, ids: list[int]) -> bool:
         with session_scope() as s:
             rows = list(s.execute(select(Job.job_type, Job.status).where(Job.id.in_(ids))))
-        if bad := [t for t, st in rows if st in ("error", "unsupported") and t != "sites"]:
+        if bad := [t for t, st in rows if st in ("error", "unsupported") and t not in OPTIONAL_READS]:
             raise _End("aborted", "read_job_failed", failed_jobs=bad)
         return len(rows) == len(ids) and all(st in jobs.TERMINAL for _, st in rows)
 

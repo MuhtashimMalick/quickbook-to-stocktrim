@@ -7,7 +7,7 @@ import pytest
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from qbwc_kit.qbxml.types import TRANSACTION_ENTITIES
-from qbwc_kit.testing import FakeQuickBooks, FakeWebConnector, UpdateResult, service_transport
+from qbwc_kit.testing import FakeQuickBooks, FakeWebConnector, UpdateResult, _render_record, service_transport
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import OperationalError
@@ -85,30 +85,74 @@ def clean_db(db_url: str) -> str:
 
 
 class QB(FakeQuickBooks):
-    """FakeQuickBooks plus (L4) TxnID on transaction Adds and a RefNumber filter on queries."""
+    """FakeQuickBooks plus what the purchase-order code relies on (L4): TxnID and QuickBooks-assigned fields on an added transaction (Other1 is stored and
+    returned like any field), ModifiedDateRangeFilter, TxnDelRq and TxnDeletedQueryRq. Iterators come from the base class.
+    `add_status` makes the next Adds fail with that status; `drop_other1` stores the order without its marker."""
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.deleted: list[dict[str, str]] = []
+        self.add_status: Optional[int] = None
+        self.drop_other1 = False
+        self._txn = 0
+
+    def sent(self, root: str) -> list[str]:
+        return [r for r in self.seen if f"<{root}" in r]
+
+    def _handle(self, node):
+        if node.tag == "TxnDelRq":
+            return self._delete(node)
+        if node.tag == "TxnDeletedQueryRq":
+            return self._deleted_query(node)
+        return super()._handle(node)
 
     def _add(self, response_name, attrs, entity, node):
+        if self.add_status is not None:
+            return f'<{response_name}{attrs} statusCode="{self.add_status}" statusSeverity="Error" statusMessage="boom {self.add_status}"/>'
         before = len(self.entities.get(entity, []))
         out = super()._add(response_name, attrs, entity, node)
-        if entity in TRANSACTION_ENTITIES:
-            rec = self.entities[entity][before]
-            rec.pop("ListID", None)
-            rec["TxnID"] = f"TXN-{entity}-{before + 1}"
-            from qbwc_kit.testing import _render_record  # noqa: PLC0415
-            body = _render_record(entity, rec)
-            return f"<{response_name}{attrs} statusCode=\"0\" statusSeverity=\"Info\" statusMessage=\"Status OK\">{body}</{response_name}>"
-        return out
+        if entity not in TRANSACTION_ENTITIES:
+            return out
+        rec = self.entities[entity][before]
+        rec.pop("ListID", None)
+        self._txn += 1
+        rec["TxnID"] = f"TXN-{entity}-{self._txn}"
+        if entity == "PurchaseOrder":
+            lines = rec.pop("PurchaseOrderLineAdd", [])
+            lines = lines if isinstance(lines, list) else [lines]
+            rec["PurchaseOrderLineRet"] = [{"TxnLineID": f"L{self._txn}-{i}", **x, "ReceivedQuantity": "0"} for i, x in enumerate(lines)]
+            if self.drop_other1:
+                rec.pop("Other1", None)
+            rec.setdefault("RefNumber", str(900 + self._txn))
+            rec.update(TxnNumber=str(1700 + self._txn), TxnDate="2026-12-03", TimeModified="2026-12-03T10:00:00+00:00", IsFullyReceived="false", IsManuallyClosed="false")
+        return f'<{response_name}{attrs} statusCode="0" statusSeverity="Info" statusMessage="Status OK">{_render_record(entity, rec)}</{response_name}>'
 
     def _query(self, response_name, attrs, entity, node):
-        ref = node.find("RefNumber")
-        if ref is None:
+        since = node.findtext("ModifiedDateRangeFilter/FromModifiedDate")
+        if since is None:
             return super()._query(response_name, attrs, entity, node)
         original = self.entities
-        self.entities = {**original, entity: [r for r in original.get(entity, []) if r.get("RefNumber") == ref.text]}
+        self.entities = {**original, entity: [r for r in original.get(entity, []) if str(r.get("TimeModified", "9999"))[:10] >= since]}
         try:
             return super()._query(response_name, attrs, entity, node)
         finally:
             self.entities = original
+
+    def _delete(self, node):
+        entity, txn = node.findtext("TxnDelType"), node.findtext("TxnID")
+        records = self.entities.get(entity, [])
+        found = [r for r in records if r.get("TxnID") == txn]
+        if not found:
+            return '<TxnDelRs statusCode="3120" statusSeverity="Error" statusMessage="not found"/>'
+        records.remove(found[0])
+        self.deleted.append({"TxnDelType": entity, "TxnID": txn})
+        return f'<TxnDelRs statusCode="0" statusSeverity="Info" statusMessage="Status OK"><TxnDelType>{entity}</TxnDelType><TxnID>{txn}</TxnID></TxnDelRs>'
+
+    def _deleted_query(self, node):
+        rows = [d for d in self.deleted if d["TxnDelType"] == node.findtext("TxnDelType")]
+        code = 0 if rows else 1
+        body = "".join(_render_record("TxnDeleted", d) for d in rows)
+        return f'<TxnDeletedQueryRs statusCode="{code}" statusSeverity="Info" statusMessage="OK">{body}</TxnDeletedQueryRs>'
 
 
 def make_records(entity: str, n: int) -> list[dict[str, Any]]:

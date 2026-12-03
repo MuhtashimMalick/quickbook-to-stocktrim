@@ -30,6 +30,11 @@ PROXY_REACHABLE = {
     ("GET", "/api/v1/push/runs/{run_id}/entries.csv"), ("GET", "/api/v1/settings"), ("GET", "/api/v1/reason-codes"), ("GET", "/api/v1/overview"),
     # stage B5: the stored sync schedule
     ("GET", "/api/v1/schedule"), ("PUT", "/api/v1/schedule"),
+    # PO write-back: read-only preview
+    ("GET", "/api/v1/po-writeback/preview"),
+    # PO write-back: send / ledger / retry / cancel (get and delete in QuickBooks are CLI commands, not routes)
+    ("POST", "/api/v1/po-writeback/send"), ("GET", "/api/v1/po-writeback/links"), ("POST", "/api/v1/po-writeback/links/{link_id}/retry"),
+    ("POST", "/api/v1/po-writeback/links/{link_id}/cancel"),
 }
 CLI_ONLY = {
     ("GET", "/api/v1/qwc"), ("GET", "/api/v1/records/{entity}"), ("GET", "/api/v1/log"), ("POST", "/api/v1/jobs/all-reads"), ("POST", "/api/v1/jobs/{job_type}"),
@@ -83,7 +88,7 @@ def test_cli_only_routes_404_proxied_even_with_bearer_and_work_direct(env, proxi
     for method, path in CLI_ONLY:
         for h in ({}, tok, HEADERS):
             _assert_hidden(proxied.request(method, _fill(path), headers=h), (method, path))
-    _assert_hidden(proxied.post("/api/v1/jobs/create_test_po", headers=tok), "create_test_po")
+    _assert_hidden(proxied.post("/api/v1/jobs/stocktrim_po_add", headers=tok), "stocktrim_po_add")
     assert env.get("/api/v1/qwc").status_code == 200 and env.get("/api/v1/records/customers").status_code == 200  # the CLI is unchanged
     assert env.client.post("/api/v1/jobs/customers", headers=HEADERS).status_code == 200
 
@@ -107,11 +112,11 @@ def test_cli_only_existence_is_hidden_on_405_422_and_trailing_slash(env, proxied
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/health", "/", "/api/v1", "/api/v1x", "/api/v1/q%77c", "/api/v1/qwc/", "/api/v1//qwc",
-                                  "/api/v1/records/customers", "/api/v1/jobs/create_test_po", "/api/v1/%2e%2e/openapi.json", "/QBWC", "/qbwc/x", "/api/v2/health"])
+                                  "/api/v1/records/customers", "/api/v1/jobs/stocktrim_po_add", "/api/v1/%2e%2e/openapi.json", "/QBWC", "/qbwc/x", "/api/v2/health"])
 def test_blocked_paths_404_with_and_without_bearer(env, proxied, path):
     add_user()
     for h in ({}, bearer(token_of(login(proxied))), HEADERS):
-        _assert_hidden(proxied.request("POST" if path.endswith("create_test_po") else "GET", path, headers=h), path)
+        _assert_hidden(proxied.request("POST" if path.endswith("stocktrim_po_add") else "GET", path, headers=h), path)
 
 
 def test_websockets_are_closed_through_the_proxy(env, proxied):

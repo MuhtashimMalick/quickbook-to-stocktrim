@@ -15,6 +15,7 @@ from ..domain.bom import BomPlan
 from ..domain.from_qb import _dec, as_list, first_dict
 from ..domain.keys import norm
 from ..domain.models import Address, BomEdge, Customer, NegativeStockPolicy, Product, QuarantineResult, Supplier
+from ..po_writeback.identity import QB_PREFIX, PoLinkRef, parse_marker
 from ..stocktrim.dto import (
     BomRequest,
     CustomerRequest,
@@ -187,26 +188,74 @@ def sales_order_lines(orders: Iterable[dict], sku_of: dict[str, str], customers:
     return out, dict(st)
 
 
-def _po_ref(po: dict, shared: set[str]) -> Optional[str]:
-    """RefNumber, suffixed with the unique TxnNumber (else the first 8 characters of the TxnID) when another PO in the snapshot has the same one (compared normalised)."""
-    ref = po.get("RefNumber") or None
-    return f"{ref}-{po.get('TxnNumber') or str(po.get('TxnID'))[:8]}" if ref and norm(str(ref)) in shared else ref
+class PoIdentity(NamedTuple):
+    client_ref: Optional[str]  # set = the order started in StockTrim and is sent under this reference; None = an ordinary 'QB-<TxnID>' order
+    reference_number: Optional[str]
 
 
-def purchase_orders(pos: Iterable[dict], sku_of: dict[str, str], supplier_of: dict[str, str], skipped: Optional[list[Excl]] = None) -> tuple[list[tuple[str, PurchaseOrderRequest]], dict[str, int]]:
-    """Every PO (no window): key = clientReferenceNumber = 'QB-' + TxnID. Open -> Sent with the REMAINING quantity per line (Quantity - ReceivedQuantity, lines <= 0 dropped);
+def _first_created(po: dict) -> tuple:
+    """Sort key: TimeCreated as an instant (offsets differ across DST; missing or unreadable sorts first), then TxnNumber, TxnID."""
+    try:
+        at = datetime.fromisoformat(str(po.get("TimeCreated")))
+    except ValueError:
+        at = datetime.min
+    number = str(po.get("TxnNumber") or "")
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc), len(number), number, str(po.get("TxnID"))
+
+
+def _st_origin(pos: list[dict], links: list[PoLinkRef]) -> dict[str, PoLinkRef]:
+    """TxnID -> the StockTrim order it stands for. po_link's TxnID wins; otherwise the Other1 marker (a sync between the QuickBooks add and our learning the TxnID),
+    but ONLY when po_link (this StockTrim account) has a row for that reference: references can repeat across accounts, so a marker alone could overwrite an unrelated PO.
+    One QuickBooks order per reference: a copy that carries the same marker stays ordinary, as does every copy when the linked order was deleted;
+    with no TxnID in po_link the order created first wins."""
+    by_ref = {norm(x.client_ref): x for x in links}
+    linked = {x.txn_id: x for x in links if x.txn_id}
+    out = {t: linked[t] for p in pos if (t := str(p.get("TxnID"))) in linked}
+    taken = {norm(x.client_ref) for x in linked.values()}
+    for po in sorted(pos, key=_first_created):
+        txn, ref = str(po.get("TxnID")), parse_marker(po.get("Other1"))
+        if ref and txn not in out and (n := norm(ref)) in by_ref and n not in taken:
+            taken.add(n)
+            out[txn] = by_ref[n]  # po_link keeps StockTrim's own casing
+    return out
+
+
+def po_identities(pos: list[dict], links: Iterable[PoLinkRef] = ()) -> dict[str, PoIdentity]:
+    """TxnID -> StockTrim reference and referenceNumber of every PO of the snapshot. The ONE source of a referenceNumber (the sync and the StockTrim status update).
+    referenceNumber = RefNumber, suffixed with the unique TxnNumber (else the first 8 characters of the TxnID) when another order has the same one (compared
+    normalised): StockTrim merges POs that share a referenceNumber. A StockTrim-origin order keeps the number po_link recorded, whatever QuickBooks calls it now;
+    that number stays taken even after the order is deleted in QuickBooks."""
+    links = list(links)
+    origin = _st_origin(pos, links)
+    by_txn = {str(p.get("TxnID")): p for p in pos}
+    base = {t: (t in origin and origin[t].ref_number) or p.get("RefNumber") or None for t, p in by_txn.items()}
+    deleted = [x.ref_number for x in links if x.txn_id and x.txn_id not in by_txn]
+    shared = {n for n, c in Counter(norm(str(r or "")) for r in (*base.values(), *deleted)).items() if n and c > 1}
+    return {t: PoIdentity(origin[t].client_ref if t in origin else None,
+                          f"{ref}-{by_txn[t].get('TxnNumber') or t[:8]}" if ref and norm(str(ref)) in shared else ref) for t, ref in base.items()}
+
+
+def purchase_orders(pos: Iterable[dict], sku_of: dict[str, str], supplier_of: dict[str, str], skipped: Optional[list[Excl]] = None,
+                    links: Iterable[PoLinkRef] = (), txn_ids: Optional[dict[str, str]] = None) -> tuple[list[tuple[str, PurchaseOrderRequest]], dict[str, int]]:
+    """Every PO (no window): key = clientReferenceNumber = 'QB-' + TxnID, or StockTrim's own reference for an order that started there (see po_identities; `links` = po_link),
+    so the same StockTrim PO is updated. Open -> Sent with the REMAINING quantity per line (Quantity - ReceivedQuantity, lines <= 0 dropped);
     fully received or manually closed -> Received with the full ordered quantity (history). Lines are summed per product (StockTrim merges lines by productId).
-    referenceNumber: RefNumber, or RefNumber-TxnNumber when the RefNumber is shared by several POs (counted over ALL POs). Skipped: vendor not a pushed supplier (`supplier_of`: ListID -> code; StockTrim would auto-create one), no pushable line. A PO never changes the product's stockOnOrder (that is sent with the product).
-    stats: sent, received (POs to send), vendor_not_pushed, no_lines (POs skipped), lines_non_product. `skipped` (out) receives one Excl per skipped PO / non-product line."""
-    pos = list(pos)
-    shared = {n for n, c in Counter(norm(str(p.get("RefNumber") or "")) for p in pos).items() if n and c > 1}  # StockTrim merges POs that share a referenceNumber
+    Skipped: vendor not a pushed supplier (`supplier_of`: ListID -> code; StockTrim would auto-create one), no pushable line. A PO never changes the product's stockOnOrder (that is sent with the product).
+    stats: sent, received (POs to send), vendor_not_pushed, no_lines (POs skipped), lines_non_product. `skipped` (out) receives one Excl per skipped PO / non-product line,
+    `txn_ids` (out) key -> TxnID of every planned PO."""
+    pos, links = list(pos), list(links)
+    ids = po_identities(pos, links)
+    held = {x.client_ref for x in links if x.hold_number}  # omitted from the request, so StockTrim keeps what it has
     out: list[tuple[str, PurchaseOrderRequest]] = []
     st: Counter[str] = Counter()
+
+    def key_of(po: dict) -> str:
+        return ids[str(po.get("TxnID"))].client_ref or QB_PREFIX + str(po.get("TxnID"))
 
     def skip(po: dict, code: str, line: Optional[dict] = None) -> None:
         st[code] += 1
         if skipped is not None:
-            skipped.append(Excl("purchase_order", f"QB-{po.get('TxnID')}" + (f":{line.get('TxnLineID')}" if line is not None else ""), str(po.get("TxnID")), code))
+            skipped.append(Excl("purchase_order", key_of(po) + (f":{line.get('TxnLineID')}" if line is not None else ""), str(po.get("TxnID")), code))
 
     for po in pos:
         vendor = supplier_of.get(first_dict(po.get("VendorRef")).get("ListID") or "")
@@ -229,9 +278,11 @@ def purchase_orders(pos: Iterable[dict], sku_of: dict[str, str], supplier_of: di
             skip(po, "no_lines")
             continue
         st["received" if done else "sent"] += 1
-        key = "QB-" + str(po.get("TxnID"))
+        key = key_of(po)
+        if txn_ids is not None:
+            txn_ids[key] = str(po.get("TxnID"))
         out.append((key, PurchaseOrderRequest(supplier=PurchaseOrderSupplier(supplier_code=vendor), purchase_order_line_items=[PurchaseOrderLine(product_id=s, quantity=q, eta_date=eta, unit_price=prices[s]) for s, q in qtys.items()], order_date=_day(po.get("TxnDate")),
-                                              reference_number=_po_ref(po, shared), client_reference_number=key, status="Received" if done else "Sent")))
+                                              reference_number=None if key in held else ids[str(po.get("TxnID"))].reference_number, client_reference_number=key, status="Received" if done else "Sent")))
     return out, dict(st)
 
 
@@ -244,7 +295,8 @@ class PushPlan:
     bom_edges: list[tuple[str, BomRequest]] = field(default_factory=list)  # children's BOMs before their parents' (BomPlan.order)
     customers: list[tuple[str, CustomerRequest]] = field(default_factory=list)
     sales_orders: list[tuple[str, SalesOrderRequest]] = field(default_factory=list)  # key = 'TxnID:TxnLineID'
-    purchase_orders: list[tuple[str, PurchaseOrderRequest]] = field(default_factory=list)  # key = 'QB-' + TxnID
+    purchase_orders: list[tuple[str, PurchaseOrderRequest]] = field(default_factory=list)  # key = 'QB-' + TxnID, or the StockTrim reference
+    po_txn_ids: dict[str, str] = field(default_factory=dict)  # purchase-order key -> QuickBooks TxnID (the ledger ref)
     order_stats: dict[str, dict[str, int]] = field(default_factory=dict)  # step -> sales_order_lines / purchase_orders stats (only for the steps that were built)
     negative_stock_list_ids: list[str] = field(default_factory=list)  # ListIDs with negative on-hand (whatever the policy)
     stock_adjusted_list_ids: list[str] = field(default_factory=list)  # ListIDs whose stock `clamp` set to 0

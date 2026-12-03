@@ -5,6 +5,7 @@ from typing import get_args
 
 from app import models
 from app.domain.models import IssueCode
+from app.po_writeback.states import PreviewState, ProblemCode, StUpdateCode, WarningCode
 from app.reasons import CATALOG, UNKNOWN, describe
 from app.sync.engine import ERROR_CODES
 
@@ -29,6 +30,7 @@ def emitted() -> dict[str, set[str]]:
         "cycle reasons": set(models.CYCLE_REASONS),
         "push errors": set(models.PUSH_ERROR_CODES),
         "pre-flight findings": findings,
+        "po write-back": {*models.PO_LINK_STATUSES, *models.PO_LINK_ERROR_CODES, *get_args(ProblemCode), *get_args(WarningCode), *get_args(PreviewState), *get_args(StUpdateCode)},
     }
 
 

@@ -1,9 +1,23 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Optional
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    CHAR,
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,6 +32,11 @@ PUSH_ENTITIES = ("supplier", "product", "bom_edge", "customer", "sales_order_lin
 LEDGER_ENTITIES = ("supplier", "product", "customer", "sales_order_line", "purchase_order")  # pushed_item; BOM keeps bom_edge
 PUSH_ACTIONS = ("upsert", "delete")
 RUN_EVENT_LEVELS = ("info", "warning", "error")
+# PO write-back (po_link): statuses and the closed set of error codes. Only po_writeback.states.transition() writes po_link.status.
+PO_LINK_STATUSES = ("pending", "sent_to_qb", "created", "stocktrim_sent", "failed")
+PO_LINK_OPEN_STATUSES = ("pending", "sent_to_qb", "created")
+PO_LINK_ERROR_CODES = ("qb_rejected", "qb_outcome_unknown", "qb_attempts_exhausted", "po_writes_disabled", "wrong_company_file", "payload_changed", "validation_failed", "po_cancelled",
+                       "qb_reference_invalid", "qb_locked", "qb_duplicate_marker", "qb_marker_mismatch", "po_deleted", "qb_vendor_mismatch")
 # Why a cycle ended (sync_cycle.reason) ...
 CYCLE_REASONS = ("read_timeout", "read_job_failed", "empty_entity", "stale_snapshot", "push_running", "foreign_records", "preflight_not_ok", "mass_vanish", "too_many_calls",
                  "writes_disabled", "production_not_allowed", "shutdown", "lock_lost", "push_done_with_failures", "push_failed", "push_interrupted", "push_cancelled", "restart", "stale", "crashed")
@@ -88,24 +107,44 @@ class SyncLog(Base):
 
 
 class PoLink(Base):
-    """PO write-back ledger: StockTrim PO <-> QuickBooks PO. The only data that must never be lost."""
+    """PO write-back ledger: StockTrim PO -> QuickBooks PO. The only data that must never be lost."""
 
     __tablename__ = "po_link"
+    __table_args__ = (
+        # StockTrim references are case-insensitive. The marker is unique on its own: there is ONE QuickBooks company file, whatever the StockTrim account
+        Index("ux_po_link_target_ref", "target", text("lower(st_client_ref)"), unique=True),
+        Index("ux_po_link_other1", text("lower(qb_other1)"), unique=True),
+        CheckConstraint(_in("status", PO_LINK_STATUSES), name="ck_po_link_status"), CheckConstraint(_in("error_code", PO_LINK_ERROR_CODES), name="ck_po_link_error_code"),
+        CheckConstraint("attempts >= 0 AND st_attempts >= 0", name="ck_po_link_attempts_nonneg"),
+        Index("ix_po_link_open", "target", "status", postgresql_where=text(_in("status", PO_LINK_OPEN_STATUSES))),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    stocktrim_po_id: Mapped[str] = mapped_column(String(64), unique=True)
-    stocktrim_reference: Mapped[Optional[str]] = mapped_column(String(64))
-    qb_ref_number: Mapped[str] = mapped_column(String(11), unique=True)
-    qb_txn_id: Mapped[Optional[str]] = mapped_column(String(64), unique=True)
-    qb_edit_sequence: Mapped[Optional[str]] = mapped_column(String(32))
-    # pending | created | acked | needs_review | failed
-    status: Mapped[str] = mapped_column(String(16), default="pending")
-    reason: Mapped[Optional[str]] = mapped_column(Text)
-    payload_hash: Mapped[Optional[str]] = mapped_column(String(64))
-    job_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jobs.id"))
-    attempts: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    target: Mapped[str] = mapped_column(Text)  # stocktrim_target(settings): test and production never mix
+    st_client_ref: Mapped[str] = mapped_column(String(22))  # StockTrim clientReferenceNumber
+    st_po_id: Mapped[Optional[int]] = mapped_column(BigInteger)
+    qb_other1: Mapped[str] = mapped_column(String(25))  # 'ST:<clientRef>', the only marker in QuickBooks
+    qb_ref_number: Mapped[Optional[str]] = mapped_column(Text)  # assigned BY QuickBooks; not unique there
+    qb_txn_id: Mapped[Optional[str]] = mapped_column(Text, unique=True)
+    qb_txn_number: Mapped[Optional[str]] = mapped_column(Text)
+    qb_edit_sequence: Mapped[Optional[str]] = mapped_column(Text)
+    qb_txn_date: Mapped[Optional[date]] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # one of PO_LINK_STATUSES
+    error_code: Mapped[Optional[str]] = mapped_column(Text)  # one of PO_LINK_ERROR_CODES
+    qb_status_code: Mapped[Optional[int]] = mapped_column(Integer)
+    payload_hash: Mapped[str] = mapped_column(CHAR(64))
+    job_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
+    request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    requested_by: Mapped[str] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    sent_to_qb_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_in_qb_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    st_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    st_next_attempt_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    st_error_code: Mapped[Optional[str]] = mapped_column(Text)
+    stocktrim_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=text("now()"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=text("now()"))
 
 
 class BomEdge(Base):
@@ -157,7 +196,7 @@ class PushItem(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("push_run.id", ondelete="CASCADE"))
     entity: Mapped[str] = mapped_column(Text)  # one of PUSH_ENTITIES
-    key: Mapped[str] = mapped_column(Text)  # supplier code | SKU | bom_edge_key(parent, component) | customer ListID | TxnID:TxnLineID | QB-TxnID
+    key: Mapped[str] = mapped_column(Text)  # supplier code | SKU | bom_edge_key(parent, component) | customer ListID | TxnID:TxnLineID | QB-TxnID or the StockTrim reference
     status: Mapped[str] = mapped_column(String(16), default="pending")  # one of PUSH_ITEM_STATUSES
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     error_code: Mapped[Optional[str]] = mapped_column(Text)  # short code (rejected_400, unavailable, ...), never a body

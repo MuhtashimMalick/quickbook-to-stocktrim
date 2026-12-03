@@ -79,7 +79,7 @@ All containers use json-file log rotation (10 MB x 5).
    docker compose exec -T app python -m app.cli GET /jobs
    docker compose exec -T app python -m app.cli POST /jobs/all-reads
    docker compose exec -T app python -m app.cli GET /qwc > SpecialtyArchery-StockTrim.qwc
-   echo '{"quantity": 5, "rate": 2.5, "idempotency_key": "demo-1"}' | docker compose exec -T app python -m app.cli POST /jobs/create_test_po --json
+   docker compose exec -T app python -m app.cli po get ST:PO-123
    ```
    **Pre-flight dry run** (read-only: the StockTrim client refuses any non-GET, nothing is written to StockTrim or QuickBooks; the app logs only counts, and every `ref` in the response is a QuickBooks ListID, never a name):
    ```
@@ -156,7 +156,7 @@ Two layers, both must allow a request:
 
 | Reachable through the proxy (Bearer; X-Admin-Token is ignored) | CLI only (loopback + X-Admin-Token; 404 when proxied, even with a valid Bearer) |
 |---|---|
-| `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` (no auth), `GET /auth/me`, `GET /health`, `GET /overview`, `GET /settings`, `GET /reason-codes`, `GET /cycles`, `GET /cycles/{id}`, `GET /events`, `GET /push/runs`, `GET /push/runs/{id}`, `GET /push/runs/{id}/entries`, `GET /push/runs/{id}/entries.csv`, `GET /schedule`, `PUT /schedule`, `POST /scheduler/run-now`, `POST /preflight` (read-only), `GET /jobs`, `GET /jobs/{id}` | `GET /qwc`, `GET /records/{entity}` (raw QuickBooks records), `GET /log`, `POST /jobs/all-reads`, `POST /jobs/{job_type}` (incl. `create_test_po`), `POST /push`, `POST /push/runs/{id}/cancel`, `POST /push/runs/{id}/resume` |
+| `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` (no auth), `GET /auth/me`, `GET /health`, `GET /overview`, `GET /settings`, `GET /reason-codes`, `GET /cycles`, `GET /cycles/{id}`, `GET /events`, `GET /push/runs`, `GET /push/runs/{id}`, `GET /push/runs/{id}/entries`, `GET /push/runs/{id}/entries.csv`, `GET /schedule`, `PUT /schedule`, `POST /scheduler/run-now`, `POST /preflight` (read-only), `GET /jobs`, `GET /jobs/{id}`, `GET /po-writeback/preview`, `POST /po-writeback/send`, `GET /po-writeback/links`, `POST /po-writeback/links/{id}/retry`, `POST /po-writeback/links/{id}/cancel` | `GET /qwc`, `GET /records/{entity}` (raw QuickBooks records), `GET /log`, `POST /jobs/all-reads`, `POST /jobs/{job_type}` (read jobs only), `POST /push`, `POST /push/runs/{id}/cancel`, `POST /push/runs/{id}/resume` |
 
 Hidden existence: `redirect_slashes` is off, and a proxied wrong-method (405) or bad-body (422) call to a CLI-only route is also answered 404 (`hide_cli_only` in `qbwc/gate.py`).
 
@@ -169,7 +169,7 @@ The refresh cookie is `Path=/api/v1/auth`, so a browser never sends it to `/qbwc
 Post-deploy smoke matrix (run from any machine against the real domain; expected status codes; `D=https://<DOMAIN>`):
 ```
 curl -s -o /dev/null -w '%{http_code}\n' "$D/qbwc?wsdl"                       # 200
-for p in /docs /redoc /openapi.json / /health /qbwc/x /qbwcfoo /QBWC /api/v1/qwc /api/v1/records/customers /api/v1/jobs/create_test_po /api/v1/q%77c /api/v1/../openapi.json; do
+for p in /docs /redoc /openapi.json / /health /qbwc/x /qbwcfoo /QBWC /api/v1/qwc /api/v1/records/customers /api/v1/jobs/customers /api/v1/q%77c /api/v1/../openapi.json; do
   curl -s --path-as-is -o /dev/null -w "$p %{http_code}\n" "$D$p"; done          # all 404
 curl -s -o /dev/null -w '%{http_code}\n' "$D/api/v1/health"                    # 401 (no token)
 curl -s -o /dev/null -w '%{http_code}\n' -H "X-Admin-Token: dummy-not-the-real-token" "$D/api/v1/health"   # 401 (never send the real ADMIN_TOKEN over the internet; Caddy strips the header anyway)
@@ -299,11 +299,7 @@ Use the stack from Local development; `python -m app.cli` is the admin client (s
    docker compose exec -T app python -m app.cli GET "/records/customers?limit=5"
    docker compose exec -T app python -m app.cli GET /log
    ```
-   Write test (needs `WRITES_ENABLED=true` in `.env` and `docker compose up -d app`; run `vendors` + `items` first or pass IDs):
-   ```
-   echo '{"quantity": 5, "rate": 2.5, "idempotency_key": "demo-1"}' | docker compose exec -T app python -m app.cli POST /jobs/create_test_po --json
-   ```
-   Re-POSTing the same `idempotency_key` after a failure retries the same job safely.
+   The only QuickBooks write is the purchase-order write-back (see *PO write-back*, including the supervised first test).
 3. **Troubleshooting**
    - QBWC log: `C:\ProgramData\Intuit\QBWebConnector\log\QWCLog.txt`. Server side: `docker compose logs app`.
    - Wrong password: QBWC shows "authentication failed"; the server answers `nvu`. Password in QBWC must equal `QBWC_PASSWORD`; username `QBWC_USERNAME`.
@@ -322,8 +318,8 @@ All admin routes need header `X-Admin-Token`. Admin routes live under `/api/v1`;
 |---|---|---|
 | GET / POST | `/qbwc` | qbwc-kit WSDL / SOAP (QBWC auth is the QBWC username/password) |
 | GET | `/api/v1/qwc` | download the `.qwc` (`QWC_FILENAME`, default `SpecialtyArchery-StockTrim.qwc`) |
-| POST | `/api/v1/jobs/{job_type}` | queue one job: customers, vendors, items, assemblies, sites, sales_orders, purchase_orders, create_test_po |
-| POST | `/api/v1/jobs/all-reads` | queue the 7 read jobs |
+| POST | `/api/v1/jobs/{job_type}` | queue one read job: customers, vendors, items, other_items, assemblies, sites, sales_orders, purchase_orders, unit_of_measure_sets |
+| POST | `/api/v1/jobs/all-reads` | queue all read jobs |
 | GET | `/api/v1/jobs`, `/api/v1/jobs/{id}` | jobs (`?status=`, `?limit=`) |
 | GET | `/api/v1/records/{entity}` | stored records; accepts job-type alias (`customers`) or QB name (`Customer`); `limit`<=500, `offset` |
 | GET | `/api/v1/log` | sync_log (`?limit=`, `?job_id=`) |
@@ -343,8 +339,6 @@ Job statuses: `queued` -> `running` -> `done` | `error` | `unsupported`. Write j
         - 32 x Spoke
   ```
 - **Sites**: needs Advanced Inventory. If QB rejects the request the job is `unsupported` with QB's message.
-- **create_test_po** (idempotent): at POST time a job is created with a unique idempotency key and `RefNumber = "ST-" + first 8 hex of sha256(key)` (11 chars, QB's limit). When it runs: (1) `PurchaseOrderQueryRq` by RefNumber (results also re-filtered client-side by exact RefNumber); if found, store its TxnID/EditSequence and finish `done` ("already existed; not re-created"); (2) otherwise `PurchaseOrderAddRq` with Memo `Created by integration - Review Required`. If the Add response is lost the job is `error`; POSTing the same key re-queues it and step 1 finds the PO instead of creating a second one.
-- **PO state**: the QB SDK `PurchaseOrderAdd` has no draft / pending-approval field, so the expected result is a normal **Open** PO (not received, not closed) carrying the Memo. **Verified against QuickBooks Enterprise (trial) on 2026-10-22:** the add response had `IsManuallyClosed=false` / `IsFullyReceived=false`, and the PO (`ST-6B01C344`, Memo as above) shows in QuickBooks. A forced retry of the same idempotency key found it via `PurchaseOrderQueryRq` and did not create a second one.
 - **Security**: tunnel gate (`app/qbwc/gate.py`): through a proxy only `/qbwc` and `/api/v1/*` are reachable (and within `/api/v1` only the `public` routes, see Public exposure); every other path (`/docs`, `/openapi.json`, CLI-only routes) returns 404 unless the call is direct loopback with no `X-Forwarded-*`/`Forwarded` headers. Admin API additionally protected by `X-Admin-Token`; QBWC credentials compared in constant time; no CORS (no browser client); passwords are never logged.
 
 ## QBWC callback log
@@ -363,7 +357,7 @@ Fields: `ts` (ISO 8601 UTC), `event` (callback name), `direction` (`in` = QBWC -
 - **L1** raw response XML is not passed to tasks -> `app/qbwc/service.py` `LoggingQBWCService.dispatch` stashes it per session for fixture saving.
 - **L2** the library logs only some callbacks -> same override logs every callback (never the password or ticket).
 - **L3** a QuickBooks hresult leaves the task suspended -> `on_session_end` (`app/qbwc/auth.py`) marks jobs still `running` as `error` with the hresult.
-- **L4** `FakeQuickBooks` ignores filters and does not set TxnID -> `tests/conftest.py` subclass adds both; production also filters by exact RefNumber.
+- **L4** `FakeQuickBooks` ignores filters, does not set TxnID and has no delete requests -> `tests/conftest.py` subclass adds them; production re-checks every query result itself.
 - **L5** `FakeQuickBooks` uses 3100 for unsupported while real QB uses 3250 -> `UNSUPPORTED_STATUS_CODES = {3100, 3250}` in `app/quickbooks/tasks/base.py`.
 - `.qwc` generation: no `IsReadOnly` (absent = read/write, wanted here), `AuthFlags`, `PersonalDataPref`, `UnattendedModePref`, `CertURL`; `QBType` is fixed `QBFS` (correct for Desktop); `AppSupport` defaults to the app URL.
 
@@ -373,7 +367,7 @@ Fields: `ts` (ISO 8601 UTC), `event` (callback name), `direction` (`in` = QBWC -
 - [ ] An assembly containing a sub-assembly prints the right nested tree and quantities.
 - [ ] `sites` is `done` with Advanced Inventory on, `unsupported` with it off.
 - [ ] Sales/purchase orders include line items.
-- [ ] `create_test_po` creates one Open PO with the Memo and `ST-xxxxxxxx` RefNumber; retrying creates no second PO.
+- [ ] The supervised one-PO test of *PO write-back* passes.
 - [ ] `ItemSitesQueryRq` iterator accepted (see `fixtures/qbxml/ItemSites_rq.xml` / `_rs.xml`).
 - [ ] qbXML version the log shows matches your QuickBooks.
 
@@ -436,7 +430,7 @@ Code: `app/sync/engine.py`, `app/api/v1/push.py`. Steps (`suppliers`, `products`
   (`push_item` rows go with their run; `<target>` is `push_run.target`, see `SELECT DISTINCT target FROM push_run`.) The next run on that target is a first run again (strict).
 - **Sales-order and purchase-order steps (stage 13):** `{"steps": ["sales_orders", "purchase_orders"]}`, same dry-run -> real-run handshake and the same incremental diff (ledger entities `sales_order_line` and `purchase_order`, migration `0006`; an unchanged run makes 0 calls; the ledger ref is the order's TxnID). A PO never changes the product's `stockOnOrder`: that is a stored product field, sent with the product (from QuickBooks `QuantityOnOrder`).
   - **Sales orders:** one StockTrim record per order LINE of the orders dated within the last `SALES_HISTORY_YEARS` years (default 3; `.env`/compose/`Settings.sales_history_years`). `productId` = the item Name (SKU key, as pushed); lines whose item is not a pushed product (shipping, discounts, fees, non-inventory, unknown) are skipped, as are lines inside bundles (`SalesOrderLineGroupRet`) and lines with a zero or negative quantity. Quantity = the ordered quantity, except for manually closed orders where it is the line's `Invoiced` quantity (0 -> skipped), because closing cancels the unshipped remainder. `externalReferenceId` = `TxnID:TxnLineID` (StockTrim upserts on it: a retry never duplicates), `orderDate` = TxnDate at midnight UTC, `unitPrice` = Rate (2 decimals), `customerCode` = the customer ListID (only if that customer is a pushed one: StockTrim answers 400 for an unknown customer). No location. Sent through `POST /api/SalesOrdersBulk` (probed 2026-11-17, `docs/stocktrim-api-notes.md`): up to 50 lines of ONE customer per call (only the call's header customer counts); a rejected call falls back to one `POST /api/SalesOrders` per line. Dry-run `plan.sales_orders`: `orders`, `lines`, and skipped `non_product`, `group`, `zero_quantity`, `closed_uninvoiced`.
-  - **Purchase orders:** ALL QuickBooks POs (no date window), one `POST /api/PurchaseOrders` each, identity `clientReferenceNumber` = `QB-<TxnID>`, `referenceNumber` = RefNumber (RefNumber-TxnNumber, else RefNumber- plus the first 8 characters of the TxnID, when several POs in the snapshot share that RefNumber, compared casefolded and without trailing spaces: StockTrim merges POs with the same referenceNumber), `orderDate` = TxnDate. Status: open -> `Sent` with the REMAINING quantity per line (Quantity - ReceivedQuantity, lines at 0 dropped); fully received, or manually closed -> `Received` with the full ordered quantity. Lines are summed per product (StockTrim merges lines by productId), `unitPrice` = Rate, `etaDate` = ExpectedDate. A PO whose vendor is not a pushed supplier is skipped (StockTrim would auto-create the supplier), as are POs without a pushable line. A PO that changes state in QuickBooks is simply re-sent with the new status (its payload hash changed). Dry-run `plan.purchase_orders`: `sent`, `received` (POs to send), `vendor_not_pushed`, `no_lines` (POs skipped), `lines_non_product`.
+  - **Purchase orders:** ALL QuickBooks POs (no date window), one `POST /api/PurchaseOrders` each, identity `clientReferenceNumber` = `QB-<TxnID>` (orders that started in StockTrim keep their StockTrim reference, see *PO write-back*), `referenceNumber` = RefNumber (RefNumber-TxnNumber, else RefNumber- plus the first 8 characters of the TxnID, when several POs in the snapshot share that RefNumber, compared casefolded and without trailing spaces: StockTrim merges POs with the same referenceNumber), `orderDate` = TxnDate. Status: open -> `Sent` with the REMAINING quantity per line (Quantity - ReceivedQuantity, lines at 0 dropped); fully received, or manually closed -> `Received` with the full ordered quantity. Lines are summed per product (StockTrim merges lines by productId), `unitPrice` = Rate, `etaDate` = ExpectedDate. A PO whose vendor is not a pushed supplier is skipped (StockTrim would auto-create the supplier), as are POs without a pushable line. A PO that changes state in QuickBooks is simply re-sent with the new status (its payload hash changed). Dry-run `plan.purchase_orders`: `sent`, `received` (POs to send), `vendor_not_pushed`, `no_lines` (POs skipped), `lines_non_product`.
   - **Sync gate:** POs in StockTrim whose clientReferenceNumber is in the ledger are ours and do not count; any other PO stays the `purchase_orders_present` warning in sync mode (blocking in the initial load).
   - ETA at 5 rps: sales-order bulk calls (about one per customer with orders plus extras) plus one call per PO.
 - **Error codes (closed set, `engine.ERROR_CODES`):** rejected_400/404/409/other, auth, unavailable, unknown_outcome, aborted, negative_stock_rejected, supplier_link_dropped, dependency_failed, cancelled, internal.
@@ -445,7 +439,7 @@ Code: `app/sync/engine.py`, `app/api/v1/push.py`. Steps (`suppliers`, `products`
 
 One cycle per day pulls fresh QuickBooks data and then syncs it to StockTrim, without anyone clicking. **Off by default** (`SCHEDULER_ENABLED=false`).
 
-- **Enable:** set in the root `.env` (all are in `.env.example` and `docker-compose.yml`): `SCHEDULER_ENABLED=true`, `SYNC_DAILY_AT=02:00` (HH:MM) in `SCHEDULER_TZ` (IANA name, default `UTC`), then `docker compose up -d app`. Other settings: `SCHEDULER_READ_JOBS` (default customers, vendors, items, other_items, assemblies, sales_orders, purchase_orders; `sites` is unsupported on this client), `SCHEDULER_READ_TIMEOUT_HOURS=6`, `SYNC_MAX_PLANNED_CALLS=2000` (about 3x a normal daily volume: new keys are otherwise unguarded; raise it only for a supervised run; a manual push is never capped), `SCHEDULER_ALLOW_PRODUCTION=false`, `ALERT_WEBHOOK_URL` (optional Slack-compatible webhook; the URL is a secret).
+- **Enable:** set in the root `.env` (all are in `.env.example` and `docker-compose.yml`): `SCHEDULER_ENABLED=true`, `SYNC_DAILY_AT=02:00` (HH:MM) in `SCHEDULER_TZ` (IANA name, default `UTC`), then `docker compose up -d app`. Other settings: `SCHEDULER_READ_JOBS` (default customers, vendors, items, other_items, assemblies, sales_orders, purchase_orders, unit_of_measure_sets; `sites` is unsupported on this client; `sites` and `unit_of_measure_sets` are optional reads that never abort a cycle; a server `.env` that sets this variable must add `unit_of_measure_sets` itself), `SCHEDULER_READ_TIMEOUT_HOURS=6`, `SYNC_MAX_PLANNED_CALLS=2000` (about 3x a normal daily volume: new keys are otherwise unguarded; raise it only for a supervised run; a manual push is never capped), `SCHEDULER_ALLOW_PRODUCTION=false`, `ALERT_WEBHOOK_URL` (optional Slack-compatible webhook; the URL is a secret).
 - **After deploying the `stockOnOrder` change (one-time):** every product payload changes, so the first sync plans one call per product and every scheduled cycle aborts with `too_many_calls`. Run ONE supervised manual `sync` push of the `products` step (manual pushes are never capped); the dry-run's `planned_calls` and `eta_seconds` show the size. Raising `SYNC_MAX_PLANNED_CALLS` does NOT help while `SCHEDULER_ALLOW_PRODUCTION=false` (the cycle would only become `dry_run_only`).
 - **Why it needs the client's Web Connector:** QuickBooks Desktop is only reachable when the Web Connector connects to us (Auto-Run on the client's PC, every `RUN_EVERY_N_SECONDS`). The cycle queues the read jobs and waits for that connection; with no connection it times out. The first real run therefore needs the public domain and the client's connector.
 - **One cycle:** (a) queue the read jobs through the normal job queue (a type still queued/running from an earlier cycle is waited for, not queued twice); (b) wait, polling every 30 s, until all are done; (c) freshness guard: every pulled entity must have been rewritten since the cycle started; (d) a `sync`-mode dry-run of ALL steps, automatic checks, then the real run with the dry-run's two fingerprints; the cycle waits for the push run and records it. The scheduler never sends `acknowledge_foreign`, `acknowledge_requeue`, `acknowledge_delete` or `stamp_only` (its runs carry `requested_by=scheduler`): a human handles those.
@@ -512,6 +506,241 @@ GET only, all under `/api/v1`, all reachable through the proxy with a Bearer tok
 `wrote_to_stocktrim` is a string, never a guess toward "no": `yes` when the linked real run completed at least one item; `unknown` when a real run started but its outcome is not certain (a failed item with `unknown_outcome`, `unavailable` or `internal`, the set `WRITE_MAYBE_CODES` in `app/sync/engine.py`; the run is still running; or the run is gone and the summary does not settle it); `no` otherwise (dry-run only, aborted before a real run, or a finished real run whose failures are all certain rejections). The cycle summary stores `push: {run_id, status, items: {done, failed, ...}}` for every real run (and a stub `{run_id, items: {done: 0, failed: 0}}` the moment the run starts), so after the 180-day prune `items.done > 0` still answers `yes`; the cycle also finds its run through `summary.push.run_id` when `push_run_id` could not be written.
 
 `python -m app.cli openapi` prints the OpenAPI JSON of the proxy-reachable routes only (needs neither settings nor the database), so the frontend can generate its types from exactly what is exposed.
+
+## PO write-back (StockTrim Approved PO -> QuickBooks PO)
+Ledger, checks, preview, no-echo rules, the QuickBooks side (send, retry, cancel; CLI get and delete) and the StockTrim status update; the screen is *Purchase orders* in the admin UI.
+
+- `GET /api/v1/po-writeback/preview` (any signed-in user) reads StockTrim's `Approved` purchase orders (GET only), checks them against the QuickBooks snapshot and the `po_link` ledger of the current StockTrim account, and returns per order a `state` (`ready`, `blocked`, `in_progress`, `already_sent`, `failed_before`, `already_in_quickbooks`), `problems` / `warnings` (codes in `GET /reason-codes`) and a `preview_hash`. `snapshot_age` is in seconds. Works with every write flag off.
+- Marker: QuickBooks assigns its own RefNumber and no memo is written; `Other1` = `ST:<StockTrim clientReferenceNumber>` (max 22 characters of reference). A stored QuickBooks PO with that `Other1` (ignoring case, as StockTrim references do) is `already_in_quickbooks`. The reference must be printable ASCII without spaces. `snapshot_old` also covers QuickBooks data that was never read.
+- `po_link` is unique on (target, reference) and, across all targets, on the marker, both ignoring case.
+- `po_link` (migration `0013`, refuses to run in either direction while the table has rows); `po_writeback.states.transition()` is the only writer of its status.
+- Deploy: if the server `.env` sets `SCHEDULER_READ_JOBS`, add `unit_of_measure_sets` to it (without that read, items that use units of measure are blocked as `unit_unknown`).
+- Settings: `PO_WRITEBACK_ENABLED=false`, `PO_WRITEBACK_COMPANY_FILE=` (empty = refuse), `PO_WRITEBACK_MAX_PER_SEND=25`, `PO_QB_MAX_ATTEMPTS=5`.
+
+### Gates
+
+| Action | Needs |
+|---|---|
+| preview, links, cancel, `po get`, `po delete` preview | nothing |
+| `po adopt --confirm` | the company-file check only (it writes nothing to QuickBooks) |
+| send, retry | `WRITES_ENABLED`, `PO_WRITEBACK_ENABLED`, `PO_WRITEBACK_COMPANY_FILE` set, `STOCKTRIM_WRITES_ENABLED` (403 names the first one missing); no sync cycle or push running (409 `sync_running`); no unresolved `qb_marker_mismatch` (409 `marker_not_kept`) |
+| the QuickBooks add job | the first three again, and the company file the Web Connector reports must equal `PO_WRITEBACK_COMPANY_FILE` (whole path, ignoring case) |
+| `po delete --confirm` | `WRITES_ENABLED` and the same company-file check |
+
+### Send, retry, cancel
+
+- `POST /api/v1/po-writeback/send` `{request_id: <uuid per click>, orders: [{client_ref, preview_hash}]}` (1..`PO_WRITEBACK_MAX_PER_SEND`, no other fields). Each order is read from StockTrim again, must still be Approved, valid and unchanged; `po_link` (`pending`) and its job are created in one transaction. Result per order: `queued`, `in_progress`, `already_sent`, `failed` (same `request_id` replayed), `already_in_quickbooks`, `blocked`, `changed`, `not_approved`, `marker_in_use` (the reference is in another StockTrim account's ledger). Nothing is written until the Web Connector runs.
+- An order whose supplier the nightly sync does not push, or with a line it could not push, is `blocked`.
+- The job: asks QuickBooks for purchase orders modified since 2 days before the StockTrim order was created (30 days before our row if unknown), every page, any vendor. One with `Other1` = the marker and the same vendor: adopted, nothing added; the same marker on another vendor: `failed` (`qb_vendor_mismatch`), nothing added. Two or more: `failed` (`qb_duplicate_marker`). Query error or incomplete: nothing added. Otherwise the row is committed as `sent_to_qb` and only then the add is handed out: vendor and items by ListID, quantity, rate when priced, base unit of measure when the item has a unit set, `Other1`. No RefNumber (QuickBooks numbers it), no memo, no dates.
+- QuickBooks statuses: 3140 `failed` `qb_reference_invalid`; 3175/3176 (locked) tried again; any other error `failed` `qb_rejected`.
+- No answer (lost response, hresult, update aborted, restart): the row stays `sent_to_qb`; the job is queued again at the next update and looks the order up before adding. An update with the wrong company file open also counts as a run for such a row. After `PO_QB_MAX_ATTEMPTS` runs: `failed` `qb_attempts_exhausted`. Rows are never deleted. If the order may exist, check with `po get` and record it with `po adopt` (below); `retry` is a real send and creates the order when the search finds nothing.
+- `qb_vendor_mismatch` / `qb_duplicate_marker`: the nightly sync and the pre-flight ignore that row and its marker, so the other order keeps its own `QB-<TxnID>` identity. Send or retry is accepted only after a full purchase-order read made since the failure no longer holds the marker.
+- `qb_marker_mismatch`: QuickBooks created the order but did not keep `Other1`. The row is `created`, the job is `error`. From then on, permanently and for this StockTrim account: no add is sent (a `pending` row fails, a `sent_to_qb` row waits), nothing is re-queued, send and retry answer 409 `marker_not_kept`. After a person has checked that order in QuickBooks (and why `Other1` was lost), clear it with `docker compose exec -T app python -m app.cli po unblock ST:PO-123` (the reference of that order).
+- While a sync cycle or push is running, add jobs stay queued and nothing is re-queued; reads run as usual.
+- `retry` (only `failed`, no open job): same checks as send, and the order must be exactly what was sent before (else 409 `payload_changed`: preview and send). A deleted order (`po_deleted`) cannot be retried (409 `po_deleted`): only a new send from the preview creates it again. `cancel` (`pending`/`sent_to_qb`): refused while the job runs (409 `job_running`); a queued job is closed in the same transaction. A cancelled `sent_to_qb` order may exist in QuickBooks; sending it again adopts it.
+
+### StockTrim status update (Approved -> Sent)
+
+A background loop in the app (`app/po_writeback/ack.py`) runs only while `STOCKTRIM_WRITES_ENABLED=true`. It wakes at the end of each Web Connector update and every 60 s, does nothing while a sync cycle or push runs, and only handles `po_link` rows that are `created`, belong to the current StockTrim account and are due. It never looks for orders by itself. Rows with `qb_marker_mismatch`, `qb_vendor_mismatch`, `qb_duplicate_marker` or `po_deleted` are never touched.
+
+- Reads `GET /api/V2/PurchaseOrders/{reference}`. Not there: `stocktrim_po_missing`, no further tries. Another order answers to that reference (its `referenceNumber` equals ours): `stocktrim_update_failed`, tried again. Already `Sent`/`Received`: nothing is written; the number is still checked (below, same warning) and the row becomes `stocktrim_sent`, after which the nightly sync sends a free number.
+- Otherwise ONE `POST /api/PurchaseOrders`: the reference, supplier and lines as just read (also if somebody changed them in StockTrim: QuickBooks owns the order now), `status` `Sent`, `orderDate` = QuickBooks TxnDate (StockTrim requires it), `referenceNumber` = what the nightly sync would send (`po_identities()`). The order must be in the QuickBooks snapshot (else `qb_order_not_in_snapshot`). If another StockTrim order already has that number it is left out and the row keeps the warning `stocktrim_reference_in_use` (the nightly sync never sends it either). Then the order is read back; only `Sent`/`Received` makes the row `stocktrim_sent`.
+- Failures stay `created` with `st_error_code` and are tried again after 1, 5 and 30 minutes, then every 2 hours, 20 attempts in all. `GET /po-writeback/links` shows `st_error_code` and `st_next_attempt_at` (null with an error = stopped: mark the order Sent in StockTrim by hand). Repeating after a lost answer is safe: the order is read first and the POST is an upsert by reference.
+- To restart a stopped row, after fixing the cause: `UPDATE po_link SET st_attempts = 0, st_error_code = NULL, st_next_attempt_at = NULL WHERE id = <id>;`
+
+### CLI only: look up and delete by marker
+
+There is no HTTP route for these. Run on the server; each command only queues a job, which runs at the next Web Connector update. Type each command on one line.
+
+```
+docker compose exec -T app python -m app.cli po get ST:PO-123
+docker compose exec -T app python -m app.cli po get ST:PO-123 --since 2026-12-01
+docker compose exec -T app python -m app.cli po delete ST:PO-123
+docker compose exec -T app python -m app.cli po delete ST:PO-123 --confirm TXNID
+docker compose exec -T app python -m app.cli po adopt ST:PO-123 --confirm TXNID
+docker compose exec -T app python -m app.cli GET /jobs/<id printed>
+```
+
+- The value must be one whole `ST:<ref>` (ignoring case). No wildcards, lists, partial values or RefNumbers. Both look at ALL purchase orders in QuickBooks, except `get --since`, which sends exactly the add's duplicate query (purchase orders modified since that day, no linked transactions).
+- `get`: `result.count`, and per match TxnID, RefNumber, vendor, date, lines (item, quantity, received); `result.link` says whether `po_link` has the marker.
+- `delete` without `--confirm` changes nothing: `result.would_delete` is the TxnID, or `result.refusals` says why not.
+- `delete --confirm <TxnID>` queries again and deletes only if all hold: exactly one match; the current account's `po_link` row (`created` or `stocktrim_sent`) has this marker and that TxnID; the TxnID is the confirmed one; no line received, not fully received, not manually closed, no linked transaction. Then `TxnDelRq` for that single TxnID, `TxnDeletedQueryRq` (it must list the TxnID; `result.deleted_purchase_order_txn_ids` lists every purchase order deleted since `result.deleted_since`) and a new query (the marker must be gone).
+- On success the `po_link` row becomes `failed` / `po_deleted` and the order leaves `qb_records`. **Decision:** it is not blocked for ever. If StockTrim still has it Approved, the preview shows `failed_before` and a new send from the preview (not retry) creates a new QuickBooks order. Remove or change the StockTrim order if that is not wanted.
+- `adopt --confirm <TxnID>`: for an order whose add was never answered. Queries QuickBooks and, only if exactly one order carries the marker, it is the confirmed TxnID, the current account's `po_link` row has this marker, is not `created` yet, has no open job, and the vendor is the one that was sent, records it (`created`, with TxnID and number). It never sends an add. After it, `delete` works.
+- A lost or unverified delete is never repeated by itself (not even after a restart). Run the same `--confirm` command again: if the order is gone and QuickBooks lists it as deleted, only the row is closed.
+
+### Deploying the write-back
+
+Run on the server, one line at a time. All write flags stay off. Do it outside the sync time. Stop at the first surprise.
+
+```
+cd ~/quickbook
+c() { docker compose exec -T app python -m app.cli "$@"; }
+P='psql -U $POSTGRES_USER -d $POSTGRES_DB -tAc "$0"'
+q() { docker compose exec -T db sh -c "$P" "$1"; }
+D='pg_dump -Fc -U $POSTGRES_USER $POSTGRES_DB'
+docker compose exec -T db sh -c "$D" > ~/pre-po.dump
+ls -l ~/pre-po.dump
+q 'select count(*) from po_link'
+cp .env ~/env-pre-po && chmod 600 ~/env-pre-po
+q "select count(*) from sync_cycle where status='running'"
+q "select count(*) from push_run where status='running'"
+```
+
+The dump must not be empty. All three counts must be `0`; a `po_link` count other than 0 stops the deploy (migration `0013` refuses it).
+
+```
+git pull
+grep '^SCHEDULER_READ_JOBS' .env
+```
+
+Only if that prints a line: add `,unit_of_measure_sets` to its end (`nano .env`). Nothing printed: change nothing.
+
+```
+export GIT_SHA=$(git rev-parse --short HEAD)
+docker compose build migrate
+docker compose build web
+docker compose up -d --remove-orphans
+docker compose up -d --force-recreate caddy
+docker compose logs migrate --tail 20
+c GET /po-writeback/links
+```
+
+The migrate log ends without an error and the links are an empty list. Next morning, check that the nightly cycle ran as usual:
+```
+Q='select status, reason, started_at from sync_cycle'
+q "$Q order by started_at desc limit 1"
+```
+
+### Supervised one-PO test (first write to the client's file)
+
+"Write flags" here are `WRITES_ENABLED` and `PO_WRITEBACK_ENABLED`. `STOCKTRIM_WRITES_ENABLED` stays on, as the nightly sync has it. Stay well away from the sync time, and stop at the first surprise.
+
+You have no access to the QuickBooks screen. A queued command runs at the client's next Auto-Run: wait (up to about 10 minutes) and repeat `c GET /jobs/$J` until the status is `done` or `error`, or ask the client to click Update Selected. `J` is always the job number the command just printed (`queued job <number>`).
+
+**Preconditions**
+- Deployed as above, and one normal nightly cycle completed since.
+- This prints `STOCKTRIM_WRITES_ENABLED=true`: `grep '^STOCKTRIM_WRITES' .env`
+- The client's written yes and a fresh QuickBooks backup made by them.
+- Exactly one Web Connector installation runs this app, and the app has read-write permission in QuickBooks.
+- No purchase-order approval workflow in QuickBooks.
+- A database dump of ours, and no `po_link` rows and no queued or running write jobs:
+```
+cd ~/quickbook
+c() { docker compose exec -T app python -m app.cli "$@"; }
+D='pg_dump -Fc -U $POSTGRES_USER $POSTGRES_DB'
+docker compose exec -T db sh -c "$D" > ~/pre-test.dump
+c GET /po-writeback/links
+c GET /jobs
+```
+
+**1. Read only (all write flags off).** Create ONE PO in StockTrim: one line, a stocked item WITHOUT a unit-of-measure set, a vendor the sync pushes. Approve it. Set `M` to `ST:` plus its reference, and `S` to a date a few days before today.
+```
+M=ST:PO-123
+S=2026-12-01
+c po get $M
+J=<number printed>
+c GET /jobs/$J
+c po get $M --since $S
+J=<number printed>
+c GET /jobs/$J
+```
+Both jobs must be `done` with `count` 0. The second one proves the add's search works on this file.
+
+**2. Company file.** Copy what the job reports; do not retype it (JSON doubles every backslash, so print the value). `J` is still the last job.
+```
+c GET /jobs/$J > job.json
+F='["result"]["company_file"]'
+PY="import json,sys;print(json.load(sys.stdin)$F)"
+docker compose exec -T app python -c "$PY" < job.json
+```
+
+**3. Switch on.** In `.env` set (path in single quotes, exactly as printed):
+```
+PO_WRITEBACK_COMPANY_FILE='<the printed path>'
+WRITES_ENABLED=true
+PO_WRITEBACK_ENABLED=true
+PO_WRITEBACK_MAX_PER_SEND=1
+PO_QB_MAX_ATTEMPTS=1
+```
+Then `docker compose up -d app`.
+
+**4. Send that one order.** Use the Purchase orders screen, or: take `preview_hash` from the preview (its `state` must be `ready`), take a new `request_id`, and put them in a file:
+```
+c GET /po-writeback/preview
+cat /proc/sys/kernel/random/uuid
+nano send.json
+```
+`send.json` (line breaks between fields are fine, not inside a value):
+```
+{"request_id": "<uuid>",
+ "orders": [{"client_ref": "PO-123",
+   "preview_hash": "<hash>"}]}
+```
+```
+c POST /po-writeback/send --json < send.json
+```
+Wait for the Auto-Run and repeat `c GET /po-writeback/links` until the row is no longer `pending` or `sent_to_qb`. Expected: `created` or already `stocktrim_sent`, with a TxnID, a RefNumber and no `error_code`. Then go to step 5.
+
+**4a. Only if it does not get there** (for example the answer was lost). Do NOT press retry or send again. Set `PO_WRITEBACK_ENABLED=false`, `docker compose up -d app`, then:
+```
+c po get $M
+J=<number printed>
+c GET /jobs/$J
+```
+- `count` 0: nothing exists in QuickBooks, so there is nothing to delete. Set `WRITES_ENABLED=false` and stop. (A retry here would create a new order.)
+- `count` 1, right vendor: record it with the TxnID shown, check that the job is `done`, then continue with step 5 (the client check), not step 6.
+```
+T=<TxnID shown>
+c po adopt $M --confirm $T
+J=<number printed>
+c GET /jobs/$J
+```
+- `count` 2 or more, another vendor, `qb_marker_mismatch`, or `adopt` refused: switch both write flags off and stop. Report what the jobs say; only then ask the client about QuickBooks.
+
+**5. Stop sending at once, then check both sides.** Set `PO_WRITEBACK_ENABLED=false`, then `docker compose up -d app`.
+- Wait about a minute, then `c GET /po-writeback/links`: `stocktrim_sent` with `st_error_code` null.
+- `stocktrim_reference_in_use`: stop, and sort it out before the next nightly sync (another StockTrim order has that number). Any other `st_error_code`, or still `created` after a few minutes: stop and report it.
+- Someone checks in StockTrim that the order is `Sent` and that supplier, location and lines are unchanged.
+- The client checks the order in QuickBooks: number assigned by QuickBooks, vendor, item, quantity, rate, `Other1` = `ST:PO-123`, no memo, open, not emailed.
+
+**6. Keep or delete.** Decide with the client.
+
+KEEP (it is a real order): skip the delete. In `.env` set `WRITES_ENABLED=false` and `PO_WRITEBACK_ENABLED=false`, put `PO_WRITEBACK_MAX_PER_SEND` and `PO_QB_MAX_ATTEMPTS` back, `docker compose up -d app`. After the next nightly sync, check that it ran as usual and that StockTrim still has ONE order for it, with the same lines and quantities. Done (no step 7).
+
+DELETE (a test order): get, preview, delete, get. After each command set `J`, wait, and read the job before the next one.
+```
+c po get $M
+J=<number printed>
+c GET /jobs/$J
+c po delete $M
+J=<number printed>
+c GET /jobs/$J
+T=<TxnID in would_delete>
+c po delete $M --confirm $T
+J=<number printed>
+c GET /jobs/$J
+c po get $M
+J=<number printed>
+c GET /jobs/$J
+```
+Expect: `count` 1 with our TxnID; `would_delete` = that TxnID; `done` with only our TxnID deleted; `count` 0.
+
+**7. Close (after DELETE).** Set `WRITES_ENABLED=false` and `PO_WRITEBACK_ENABLED=false`, `docker compose up -d app`, and remove the StockTrim PO by hand (it shows `Sent`, not `Approved`).
+
+**Rollback** at any point: both write flags `false`, `docker compose up -d app`, and the client voids the order in QuickBooks.
+
+### Nightly sync of orders that started in StockTrim (no echo)
+
+- A QuickBooks PO is StockTrim-origin when `po_link` (current StockTrim account) holds its TxnID with status `created`/`stocktrim_sent`, or its `Other1` is `ST:<clientRef>` AND `po_link` of the current account has a row (any status) for that reference. A marker alone is ignored (StockTrim references can repeat across accounts, so a test drill or a hand-typed marker must not overwrite an unrelated PO). Marker rules: prefix in any case; a reference with spaces, non-ASCII characters, over 22 characters or starting `QB-` is ignored. A StockTrim-origin PO is sent under the StockTrim reference (in `po_link`'s casing), never as `QB-<TxnID>`; status and quantities as for any PO. The ledger key is that reference, the ledger ref stays the TxnID.
+- One QuickBooks PO per StockTrim reference: the TxnID in `po_link` wins; copies carrying the same marker are ordinary `QB-<TxnID>` orders, also after the linked order is deleted. With no TxnID known, the PO created first (TimeCreated, TxnNumber, TxnID) wins.
+- `referenceNumber` comes from `sync.mappers.po_identities()` (also for the later StockTrim status update): the number recorded in `po_link`, else RefNumber, with the shared-number suffix rule applied to every order alike. A rename in QuickBooks does not rename it; a number taken by a second order gets the suffix. The number of a linked order deleted in QuickBooks stays taken.
+- The nightly sync sends `referenceNumber` for a StockTrim-origin order ONLY when its `po_link` row is `stocktrim_sent` without `stocktrim_reference_in_use`. Otherwise it is left out of the request, so StockTrim keeps what it has.
+- A linked TxnID missing from a non-empty PO snapshot is only reported: `linked_missing` (count; `linked_missing_list_ids` = TxnIDs) in the dry-run plan / sync summary, plus `vanished` if it had been pushed. Nothing is recreated or deleted.
+- The pre-flight treats StockTrim POs that are in `po_link` (current account) as ours, not foreign; a marker on a QuickBooks PO alone does not.
+- **Runbook, lost or rebuilt database:** markers alone are not trusted, so without `po_link` these orders would be sent as new `QB-<TxnID>` POs. Keep the scheduler off, restore `po_link` from backup (or re-insert one row per marked QuickBooks PO of this account), check a dry-run, then re-enable.
+- **Limitation:** StockTrim merges lines per product and cannot remove a line. A line removed from the QuickBooks PO, swapped to another item, or fully received while the order stays open is not sent any more but stays on the StockTrim PO with its old quantity.
+- **Limitation:** if `po_link` has a row without a TxnID for a reference, a marker typed by hand onto an order already sent as `QB-<TxnID>` moves it to that reference; the old StockTrim PO stays (reported as `vanished`).
 
 ## Next steps
 
