@@ -16,14 +16,14 @@ export function useTabVisible(): boolean {
 type Activity<T> = boolean | ((data: T | undefined) => boolean);
 
 /**
- * A `refetchInterval` for TanStack Query: 2 s while something is running, 30 s otherwise, and none at all while the tab is hidden.
+ * A `refetchInterval` for TanStack Query: 2 s while something is running, 30 s otherwise (`idleMs` false = stop), and none at all while the tab is hidden.
  * Pass a boolean, or a function of the query's data when the activity comes from the data itself.
  */
-export function usePollInterval<T = unknown>(isActive: Activity<T>): (query: { state: { data: T | undefined } }) => number | false {
+export function usePollInterval<T = unknown>(isActive: Activity<T>, idleMs: number | false = POLL_IDLE_MS): (query: { state: { data: T | undefined } }) => number | false {
   const visible = useTabVisible();
   return (query) => {
     if (!visible) return false;
     const active = typeof isActive === "function" ? isActive(query.state.data) : isActive;
-    return active ? POLL_ACTIVE_MS : POLL_IDLE_MS;
+    return active ? POLL_ACTIVE_MS : idleMs;
   };
 }

@@ -6,14 +6,14 @@ import { http, HttpResponse, liveData, me, server, signedIn, token } from "../te
 const header = () => within(screen.getByRole("banner"));
 
 describe("app shell", () => {
-  it("renders landmarks, a skip link, four sections and one h1", async () => {
+  it("renders landmarks, a skip link, five sections and one h1", async () => {
     server.use(...signedIn());
     renderApp("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("main")).toHaveAttribute("id", "main");
     const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Overview", "History", "Issues", "Settings"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Overview", "Purchase orders", "History", "Issues", "Settings"]);
     expect(links[0]).toHaveAttribute("aria-current", "page");
     expect(header().getByText("StockTrim Sync")).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Overview · StockTrim Sync"));

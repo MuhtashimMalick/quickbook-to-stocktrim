@@ -823,6 +823,35 @@
     "title": "Freshness",
     "type": "object"
    },
+   "Gates": {
+    "additionalProperties": false,
+    "properties": {
+     "company_file_configured": {
+      "title": "Company File Configured",
+      "type": "boolean"
+     },
+     "po_writeback": {
+      "title": "Po Writeback",
+      "type": "boolean"
+     },
+     "stocktrim_writes": {
+      "title": "Stocktrim Writes",
+      "type": "boolean"
+     },
+     "writes": {
+      "title": "Writes",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "writes",
+     "po_writeback",
+     "company_file_configured",
+     "stocktrim_writes"
+    ],
+    "title": "Gates",
+    "type": "object"
+   },
    "Group": {
     "additionalProperties": false,
     "properties": {
@@ -1143,6 +1172,166 @@
     "title": "LastCycle",
     "type": "object"
    },
+   "LinkOut": {
+    "additionalProperties": false,
+    "properties": {
+     "attempts": {
+      "title": "Attempts",
+      "type": "integer"
+     },
+     "client_ref": {
+      "title": "Client Ref",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "job_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Id"
+     },
+     "job_status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Status"
+     },
+     "qb_ref_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Qb Ref Number"
+     },
+     "qb_status_code": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Qb Status Code"
+     },
+     "qb_txn_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Qb Txn Id"
+     },
+     "requested_by": {
+      "title": "Requested By",
+      "type": "string"
+     },
+     "st_error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "St Error Code"
+     },
+     "st_next_attempt_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "St Next Attempt At"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "client_ref",
+     "status",
+     "error_code",
+     "qb_status_code",
+     "qb_ref_number",
+     "qb_txn_id",
+     "attempts",
+     "job_id",
+     "job_status",
+     "requested_by",
+     "created_at",
+     "updated_at",
+     "st_error_code",
+     "st_next_attempt_at"
+    ],
+    "title": "LinkOut",
+    "type": "object"
+   },
+   "Links": {
+    "additionalProperties": false,
+    "properties": {
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/LinkOut"
+      },
+      "title": "Links",
+      "type": "array"
+     }
+    },
+    "required": [
+     "links"
+    ],
+    "title": "Links",
+    "type": "object"
+   },
    "LoginIn": {
     "additionalProperties": false,
     "properties": {
@@ -1430,6 +1619,253 @@
      "fingerprint"
     ],
     "title": "PreflightReport",
+    "type": "object"
+   },
+   "Preview": {
+    "additionalProperties": false,
+    "properties": {
+     "gates": {
+      "$ref": "#/components/schemas/Gates"
+     },
+     "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+     },
+     "orders": {
+      "items": {
+       "$ref": "#/components/schemas/PreviewOrder"
+      },
+      "title": "Orders",
+      "type": "array"
+     },
+     "snapshot_age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snapshot Age"
+     },
+     "target_label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Label"
+     }
+    },
+    "required": [
+     "generated_at",
+     "target_label",
+     "snapshot_age",
+     "gates",
+     "orders"
+    ],
+    "title": "Preview",
+    "type": "object"
+   },
+   "PreviewLine": {
+    "additionalProperties": false,
+    "properties": {
+     "item_status": {
+      "enum": [
+       "ok",
+       "unknown",
+       "inactive",
+       "ambiguous"
+      ],
+      "title": "Item Status",
+      "type": "string"
+     },
+     "problem": {
+      "anyOf": [
+       {
+        "enum": [
+         "no_lines",
+         "vendor_unknown",
+         "vendor_inactive",
+         "item_unknown",
+         "item_inactive",
+         "item_ambiguous",
+         "bad_quantity",
+         "unit_unknown",
+         "reference_too_long",
+         "reference_invalid",
+         "quickbooks_origin"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Problem"
+     },
+     "product_code": {
+      "title": "Product Code",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "number"
+     },
+     "unit_price": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unit Price"
+     }
+    },
+    "required": [
+     "product_code",
+     "quantity",
+     "unit_price",
+     "item_status",
+     "problem"
+    ],
+    "title": "PreviewLine",
+    "type": "object"
+   },
+   "PreviewOrder": {
+    "additionalProperties": false,
+    "properties": {
+     "client_ref": {
+      "title": "Client Ref",
+      "type": "string"
+     },
+     "line_count": {
+      "title": "Line Count",
+      "type": "integer"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/PreviewLine"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "preview_hash": {
+      "title": "Preview Hash",
+      "type": "string"
+     },
+     "problems": {
+      "items": {
+       "enum": [
+        "no_lines",
+        "vendor_unknown",
+        "vendor_inactive",
+        "item_unknown",
+        "item_inactive",
+        "item_ambiguous",
+        "bad_quantity",
+        "unit_unknown",
+        "reference_too_long",
+        "reference_invalid",
+        "quickbooks_origin"
+       ],
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     },
+     "qb_ref_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Qb Ref Number"
+     },
+     "state": {
+      "enum": [
+       "ready",
+       "blocked",
+       "in_progress",
+       "already_sent",
+       "failed_before",
+       "already_in_quickbooks"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "supplier_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Supplier Code"
+     },
+     "total_quantity": {
+      "title": "Total Quantity",
+      "type": "number"
+     },
+     "total_value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Value"
+     },
+     "vendor_status": {
+      "enum": [
+       "ok",
+       "unknown",
+       "inactive"
+      ],
+      "title": "Vendor Status",
+      "type": "string"
+     },
+     "warnings": {
+      "items": {
+       "enum": [
+        "price_missing",
+        "snapshot_old"
+       ],
+       "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+     }
+    },
+    "required": [
+     "client_ref",
+     "supplier_code",
+     "vendor_status",
+     "lines",
+     "line_count",
+     "total_quantity",
+     "total_value",
+     "problems",
+     "warnings",
+     "state",
+     "qb_ref_number",
+     "preview_hash"
+    ],
+    "title": "PreviewOrder",
     "type": "object"
    },
    "Probe": {
@@ -2392,6 +2828,144 @@
     "title": "SchedulerOut",
     "type": "object"
    },
+   "SendOrder": {
+    "additionalProperties": false,
+    "properties": {
+     "client_ref": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+      "title": "Client Ref",
+      "type": "string"
+     },
+     "preview_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Preview Hash",
+      "type": "string"
+     }
+    },
+    "required": [
+     "client_ref",
+     "preview_hash"
+    ],
+    "title": "SendOrder",
+    "type": "object"
+   },
+   "SendRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "orders": {
+      "items": {
+       "$ref": "#/components/schemas/SendOrder"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Orders",
+      "type": "array"
+     },
+     "request_id": {
+      "format": "uuid",
+      "title": "Request Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "request_id",
+     "orders"
+    ],
+    "title": "SendRequest",
+    "type": "object"
+   },
+   "SendResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SendResult"
+      },
+      "title": "Results",
+      "type": "array"
+     }
+    },
+    "required": [
+     "results"
+    ],
+    "title": "SendResponse",
+    "type": "object"
+   },
+   "SendResult": {
+    "additionalProperties": false,
+    "properties": {
+     "client_ref": {
+      "title": "Client Ref",
+      "type": "string"
+     },
+     "job_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Id"
+     },
+     "link_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Link Id"
+     },
+     "outcome": {
+      "enum": [
+       "queued",
+       "in_progress",
+       "already_sent",
+       "failed",
+       "already_in_quickbooks",
+       "blocked",
+       "changed",
+       "not_approved",
+       "marker_in_use"
+      ],
+      "title": "Outcome",
+      "type": "string"
+     },
+     "problems": {
+      "default": [],
+      "items": {
+       "enum": [
+        "no_lines",
+        "vendor_unknown",
+        "vendor_inactive",
+        "item_unknown",
+        "item_inactive",
+        "item_ambiguous",
+        "bad_quantity",
+        "unit_unknown",
+        "reference_too_long",
+        "reference_invalid",
+        "quickbooks_origin"
+       ],
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     }
+    },
+    "required": [
+     "client_ref",
+     "outcome"
+    ],
+    "title": "SendResult",
+    "type": "object"
+   },
    "SettingsOut": {
     "additionalProperties": false,
     "properties": {
@@ -2414,6 +2988,26 @@
      "negative_stock_policy": {
       "title": "Negative Stock Policy",
       "type": "string"
+     },
+     "po_qb_max_attempts": {
+      "title": "Po Qb Max Attempts",
+      "type": "integer"
+     },
+     "po_writeback_company_file_configured": {
+      "title": "Po Writeback Company File Configured",
+      "type": "boolean"
+     },
+     "po_writeback_enabled": {
+      "title": "Po Writeback Enabled",
+      "type": "boolean"
+     },
+     "po_writeback_max_per_send": {
+      "title": "Po Writeback Max Per Send",
+      "type": "integer"
+     },
+     "qbwc_company_file_configured": {
+      "title": "Qbwc Company File Configured",
+      "type": "boolean"
      },
      "read_jobs": {
       "items": {
@@ -2492,9 +3086,14 @@
      "sales_history_years",
      "negative_stock_policy",
      "alert_webhook_configured",
+     "qbwc_company_file_configured",
      "history_retention_days",
      "version",
-     "users"
+     "users",
+     "po_writeback_enabled",
+     "po_writeback_company_file_configured",
+     "po_writeback_max_per_send",
+     "po_qb_max_attempts"
     ],
     "title": "SettingsOut",
     "type": "object"
@@ -3446,6 +4045,228 @@
      }
     ],
     "summary": "Overview"
+   }
+  },
+  "/api/v1/po-writeback/links": {
+   "get": {
+    "operationId": "get_links_api_v1_po_writeback_links_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Links"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Links"
+   }
+  },
+  "/api/v1/po-writeback/links/{link_id}/cancel": {
+   "post": {
+    "operationId": "cancel_api_v1_po_writeback_links__link_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "link_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Link Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LinkOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Cancel"
+   }
+  },
+  "/api/v1/po-writeback/links/{link_id}/retry": {
+   "post": {
+    "operationId": "retry_api_v1_po_writeback_links__link_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "link_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Link Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LinkOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Retry"
+   }
+  },
+  "/api/v1/po-writeback/preview": {
+   "get": {
+    "description": "StockTrim's Approved purchase orders and whether each could be created in QuickBooks. Reads only.",
+    "operationId": "get_preview_api_v1_po_writeback_preview_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Preview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Preview"
+   }
+  },
+  "/api/v1/po-writeback/send": {
+   "post": {
+    "description": "Queue the QuickBooks job for orders of a preview. 403 names the first write switch that is off; 409 while a sync is running.",
+    "operationId": "send_api_v1_po_writeback_send_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SendRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SendResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Send"
    }
   },
   "/api/v1/preflight": {

@@ -18,11 +18,16 @@ describe("settings", () => {
         sync_max_planned_calls: 2000,
         stocktrim_host: "api.stocktrim.example",
         stocktrim_max_rps: 5,
-        read_jobs: ["customers", "vendors", "items"],
+        read_jobs: ["customers", "vendors", "items", "unit_of_measure_sets"],
         sales_history_years: 3,
         negative_stock_policy: "as_is",
         alert_webhook_configured: true,
         history_retention_days: 90,
+        qbwc_company_file_configured: true,
+        po_writeback_enabled: false,
+        po_writeback_company_file_configured: false,
+        po_writeback_max_per_send: 25,
+        po_qb_max_attempts: 5,
         version: "abc1234",
       },
     });
@@ -35,7 +40,7 @@ describe("settings", () => {
     expect(dt("Safety limit (changes per sync)")).toHaveTextContent("2,000");
     expect(dt("StockTrim address")).toHaveTextContent("api.stocktrim.example");
     expect(dt("Speed limit (requests per second)")).toHaveTextContent("5");
-    expect(dt("QuickBooks data read")).toHaveTextContent("Customers, Vendors, Inventory items");
+    expect(dt("QuickBooks data read")).toHaveTextContent("Customers, Vendors, Inventory items, Units of measure");
     expect(dt("Sales history")).toHaveTextContent("3 years");
     expect(dt("Negative stock")).toHaveTextContent("Sent as is");
     expect(dt("Failure alerts")).toHaveTextContent("On");

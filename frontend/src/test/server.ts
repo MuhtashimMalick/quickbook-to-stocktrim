@@ -33,6 +33,11 @@ export const settings = (over: Partial<SettingsOut> = {}): SettingsOut => ({
   negative_stock_policy: "as_is",
   alert_webhook_configured: false,
   history_retention_days: 90,
+  qbwc_company_file_configured: false,
+  po_writeback_enabled: false,
+  po_writeback_company_file_configured: false,
+  po_writeback_max_per_send: 25,
+  po_qb_max_attempts: 5,
   version: null,
   users: [],
   ...over,
@@ -46,6 +51,7 @@ export const liveData = (o: Overview = overview(), cycles: CycleOut[] = [cycle()
   http.get("*/api/v1/cycles", () => HttpResponse.json(cycles)),
   http.get("*/api/v1/reason-codes", () => HttpResponse.json({})),
   http.get("*/api/v1/schedule", () => HttpResponse.json(scheduleOut())),
+  http.get("*/api/v1/po-writeback/links", () => HttpResponse.json({ links: [] })),
 ];
 
 /** Handlers for a signed-in session (refresh, me, settings, and the data the landing pages read). */

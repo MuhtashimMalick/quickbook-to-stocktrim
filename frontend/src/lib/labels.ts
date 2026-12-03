@@ -29,6 +29,7 @@ export const typeLabel = lookup({
   items: "Inventory items",
   other_items: "Other items",
   sites: "Sites",
+  unit_of_measure_sets: "Units of measure",
   Vendor: "Vendors",
   Customer: "Customers",
   ItemInventory: "Inventory items",
@@ -40,6 +41,7 @@ export const typeLabel = lookup({
   ItemSites: "Stock by site",
   SalesOrder: "Sales orders",
   PurchaseOrder: "Purchase orders",
+  UnitOfMeasureSet: "Units of measure",
 });
 
 /** Type labels of a list, without repeats ("bom" and "assemblies" read the same). */
@@ -60,5 +62,11 @@ export function accountLabel(target: string): string {
   const account = env === "test" ? "Test account" : "Live account";
   return host ? `${account} (${host})` : account;
 }
+
+const AMOUNT = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const QUANTITY = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 5 });
+/** Money without a currency sign: the API does not say which currency. */
+export const amount = (v: number): string => AMOUNT.format(v);
+export const quantity = (v: number): string => QUANTITY.format(v);
 
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;

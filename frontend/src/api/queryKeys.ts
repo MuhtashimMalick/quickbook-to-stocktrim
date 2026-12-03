@@ -9,6 +9,8 @@ export const keys = {
   schedule: ["schedule"] as const,
   reasons: ["reason-codes"] as const,
   overview: ["overview"] as const,
+  poPreview: ["po-writeback", "preview"] as const,
+  poLinks: ["po-writeback", "links"] as const,
   recentCycles: (limit: number) => ["cycles", "recent", limit] as const,
   cycleList: ["cycles", "list"] as const,
   cycle: (id: string) => ["cycles", "detail", id] as const,

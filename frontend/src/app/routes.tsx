@@ -6,6 +6,7 @@ import { RequireAuth } from "../features/auth/RequireAuth";
 import { AppShell } from "./AppShell";
 
 const OverviewPage = lazy(() => import("../features/overview/OverviewPage"));
+const PurchaseOrdersPage = lazy(() => import("../features/purchaseOrders/PurchaseOrdersPage"));
 const RunsPage = lazy(() => import("../features/runs/RunsPage"));
 const CycleDetailPage = lazy(() => import("../features/runs/CycleDetailPage"));
 const PushRunDetailPage = lazy(() => import("../features/runs/PushRunDetailPage"));
@@ -21,6 +22,7 @@ export function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<OverviewPage />} />
+            <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
             <Route path="runs" element={<RunsPage />} />
             <Route path="runs/push/:runId" element={<PushRunDetailPage />} />
             <Route path="runs/:cycleId" element={<CycleDetailPage />} />

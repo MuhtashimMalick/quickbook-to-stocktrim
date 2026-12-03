@@ -9,6 +9,7 @@ import { UserMenu } from "./UserMenu";
 
 export const NAV = [
   { to: "/", label: "Overview", end: true },
+  { to: "/purchase-orders", label: "Purchase orders", end: false },
   { to: "/runs", label: "History", end: false },
   { to: "/entries", label: "Issues", end: false },
   { to: "/settings", label: "Settings", end: false },
@@ -31,7 +32,7 @@ export function AppShell() {
           <div className="flex h-header items-center">
             <Brand />
           </div>
-          <nav aria-label="Main" className="order-last -mx-1 flex w-full gap-1 overflow-x-auto px-1 pb-2 pt-1 md:order-none md:w-auto md:pb-1">
+          <nav aria-label="Main" className="order-last -mx-1 flex w-full flex-wrap gap-1 px-1 pb-2 pt-1 md:order-none md:w-auto md:pb-1">
             {NAV.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.end} className={linkClass}>
                 {n.label}

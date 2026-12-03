@@ -34,6 +34,23 @@ export function useRouteEnter(scope: RefObject<HTMLElement | null>): void {
   );
 }
 
+/** Something changed in place (an order moved on a step): it fades back in. Not on first show, and not with reduced motion. */
+export function useChangeMotion(ref: RefObject<HTMLElement | null>, value: string): void {
+  const previous = useRef(value);
+  useGSAP(
+    () => {
+      if (previous.current === value) return;
+      previous.current = value;
+      const mm = gsap.matchMedia();
+      mm.add(NO_PREFERENCE, () => {
+        gsap.from(ref.current, { autoAlpha: 0, y: MOTION.rise, duration: MOTION.enter, ease: MOTION.ease, clearProps: "transform,opacity,visibility" });
+      });
+      return () => mm.revert();
+    },
+    { dependencies: [value], revertOnUpdate: true },
+  );
+}
+
 /** Progress bar fill: tweens scaleX to the new ratio; with reduced motion it jumps straight to the final state. */
 export function useProgressTween(ref: RefObject<HTMLElement | null>, ratio: number): void {
   const previous = useRef(0);

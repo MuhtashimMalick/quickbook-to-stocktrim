@@ -14,6 +14,7 @@ import { modeLabel, plural } from "../../lib/labels";
 import { statusWord } from "../../lib/status";
 import { useFormatters } from "../../lib/useFormatters";
 import { isUuid } from "../../lib/uuid";
+import { PoFailureNote } from "../purchaseOrders/PoFailureNote";
 import { useReasonCodes } from "../runs/api";
 import { isNotFound, RunNotFound } from "../runs/RunNotFound";
 import { RunResult } from "../runs/RunResult";
@@ -141,6 +142,7 @@ function RunEntries({ runId, runs }: { runId: string; runs: RunListItem[] }) {
 
   return (
     <Page title={TITLE} purpose={PURPOSE}>
+      <PoFailureNote />
       <RunPicker runId={runId} runs={runs} current={meta.data} onPick={(run) => setFilters({ run, entity: "", code: "", q: "" })} />
       <div className="space-y-3">
         {csv.truncated && (
@@ -202,6 +204,7 @@ export default function EntriesPage() {
   if (!runId) {
     return (
       <Page title={TITLE} purpose={PURPOSE}>
+        <PoFailureNote />
         {runs.isPending && <Loading />}
         {runs.isError && <ErrorState message="Couldn't load updates." onRetry={() => void runs.refetch()} />}
         {runs.data && (

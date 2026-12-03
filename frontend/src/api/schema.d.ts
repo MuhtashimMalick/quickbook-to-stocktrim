@@ -191,6 +191,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/po-writeback/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Links */
+        get: operations["get_links_api_v1_po_writeback_links_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/po-writeback/links/{link_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_v1_po_writeback_links__link_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/po-writeback/links/{link_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["retry_api_v1_po_writeback_links__link_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/po-writeback/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Preview
+         * @description StockTrim's Approved purchase orders and whether each could be created in QuickBooks. Reads only.
+         */
+        get: operations["get_preview_api_v1_po_writeback_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/po-writeback/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send
+         * @description Queue the QuickBooks job for orders of a preview. 403 names the first write switch that is off; 409 while a sync is running.
+         */
+        post: operations["send_api_v1_po_writeback_send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/preflight": {
         parameters: {
             query?: never;
@@ -620,6 +711,17 @@ export interface components {
             /** Synced At Max */
             synced_at_max: string | null;
         };
+        /** Gates */
+        Gates: {
+            /** Company File Configured */
+            company_file_configured: boolean;
+            /** Po Writeback */
+            po_writeback: boolean;
+            /** Stocktrim Writes */
+            stocktrim_writes: boolean;
+            /** Writes */
+            writes: boolean;
+        };
         /** Group */
         Group: {
             /** Count */
@@ -730,6 +832,50 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** LinkOut */
+        LinkOut: {
+            /** Attempts */
+            attempts: number;
+            /** Client Ref */
+            client_ref: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: number | null;
+            /** Job Status */
+            job_status: string | null;
+            /** Qb Ref Number */
+            qb_ref_number: string | null;
+            /** Qb Status Code */
+            qb_status_code: number | null;
+            /** Qb Txn Id */
+            qb_txn_id: string | null;
+            /** Requested By */
+            requested_by: string;
+            /** St Error Code */
+            st_error_code: string | null;
+            /** St Next Attempt At */
+            st_next_attempt_at: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** Links */
+        Links: {
+            /** Links */
+            links: components["schemas"]["LinkOut"][];
+        };
         /** LoginIn */
         LoginIn: {
             /** Password */
@@ -828,6 +974,70 @@ export interface components {
             snapshot: components["schemas"]["Snapshot"];
             stocktrim: components["schemas"]["StockTrim"];
             verdict: components["schemas"]["Verdict"];
+        };
+        /** Preview */
+        Preview: {
+            gates: components["schemas"]["Gates"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Orders */
+            orders: components["schemas"]["PreviewOrder"][];
+            /** Snapshot Age */
+            snapshot_age: number | null;
+            /** Target Label */
+            target_label: string | null;
+        };
+        /** PreviewLine */
+        PreviewLine: {
+            /**
+             * Item Status
+             * @enum {string}
+             */
+            item_status: "ok" | "unknown" | "inactive" | "ambiguous";
+            /** Problem */
+            problem: ("no_lines" | "vendor_unknown" | "vendor_inactive" | "item_unknown" | "item_inactive" | "item_ambiguous" | "bad_quantity" | "unit_unknown" | "reference_too_long" | "reference_invalid" | "quickbooks_origin") | null;
+            /** Product Code */
+            product_code: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: number | null;
+        };
+        /** PreviewOrder */
+        PreviewOrder: {
+            /** Client Ref */
+            client_ref: string;
+            /** Line Count */
+            line_count: number;
+            /** Lines */
+            lines: components["schemas"]["PreviewLine"][];
+            /** Preview Hash */
+            preview_hash: string;
+            /** Problems */
+            problems: ("no_lines" | "vendor_unknown" | "vendor_inactive" | "item_unknown" | "item_inactive" | "item_ambiguous" | "bad_quantity" | "unit_unknown" | "reference_too_long" | "reference_invalid" | "quickbooks_origin")[];
+            /** Qb Ref Number */
+            qb_ref_number: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "blocked" | "in_progress" | "already_sent" | "failed_before" | "already_in_quickbooks";
+            /** Supplier Code */
+            supplier_code: string | null;
+            /** Total Quantity */
+            total_quantity: number;
+            /** Total Value */
+            total_value: number | null;
+            /**
+             * Vendor Status
+             * @enum {string}
+             */
+            vendor_status: "ok" | "unknown" | "inactive";
+            /** Warnings */
+            warnings: ("price_missing" | "snapshot_old")[];
         };
         /** Probe */
         Probe: {
@@ -1140,6 +1350,47 @@ export interface components {
             /** Tz */
             tz: string;
         };
+        /** SendOrder */
+        SendOrder: {
+            /** Client Ref */
+            client_ref: string;
+            /** Preview Hash */
+            preview_hash: string;
+        };
+        /** SendRequest */
+        SendRequest: {
+            /** Orders */
+            orders: components["schemas"]["SendOrder"][];
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
+        /** SendResponse */
+        SendResponse: {
+            /** Results */
+            results: components["schemas"]["SendResult"][];
+        };
+        /** SendResult */
+        SendResult: {
+            /** Client Ref */
+            client_ref: string;
+            /** Job Id */
+            job_id?: number | null;
+            /** Link Id */
+            link_id?: number | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "queued" | "in_progress" | "already_sent" | "failed" | "already_in_quickbooks" | "blocked" | "changed" | "not_approved" | "marker_in_use";
+            /**
+             * Problems
+             * @default []
+             */
+            problems: ("no_lines" | "vendor_unknown" | "vendor_inactive" | "item_unknown" | "item_inactive" | "item_ambiguous" | "bad_quantity" | "unit_unknown" | "reference_too_long" | "reference_invalid" | "quickbooks_origin")[];
+        };
         /** SettingsOut */
         SettingsOut: {
             /** Alert Webhook Configured */
@@ -1153,6 +1404,16 @@ export interface components {
             history_retention_days: number;
             /** Negative Stock Policy */
             negative_stock_policy: string;
+            /** Po Qb Max Attempts */
+            po_qb_max_attempts: number;
+            /** Po Writeback Company File Configured */
+            po_writeback_company_file_configured: boolean;
+            /** Po Writeback Enabled */
+            po_writeback_enabled: boolean;
+            /** Po Writeback Max Per Send */
+            po_writeback_max_per_send: number;
+            /** Qbwc Company File Configured */
+            qbwc_company_file_configured: boolean;
             /** Read Jobs */
             read_jobs: string[];
             /** Sales History Years */
@@ -1605,6 +1866,152 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+        };
+    };
+    get_links_api_v1_po_writeback_links_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Links"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_po_writeback_links__link_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_api_v1_po_writeback_links__link_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preview_api_v1_po_writeback_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+        };
+    };
+    send_api_v1_po_writeback_send_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
