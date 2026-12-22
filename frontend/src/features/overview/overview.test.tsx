@@ -105,11 +105,15 @@ describe("overview states", () => {
     expect(await screen.findByText(/^Sending\. Started/)).toBeInTheDocument();
   });
 
-  it("says when Web Connector could not sign in, and nothing otherwise", async () => {
-    const first = setup(overview({ last_qbwc_auth_refused: "2026-11-19T06:30:00Z" }));
+  it("says when Web Connector could not sign in, until a later successful connection", async () => {
+    const refused = "2026-11-19T06:30:00Z";
+    const first = setup(overview({ last_qbwc_auth_refused: refused, last_qbwc_contact: "2026-11-19T06:00:00Z" }));
     expect(await screen.findByText(/Web Connector couldn't sign in/)).toBeInTheDocument();
     first.unmount();
-    setup();
+    const never = setup(overview({ last_qbwc_auth_refused: refused, last_qbwc_contact: null }));
+    expect(await screen.findByText(/Web Connector couldn't sign in/)).toBeInTheDocument();
+    never.unmount();
+    setup(overview({ last_qbwc_auth_refused: refused, last_qbwc_contact: "2026-11-23T16:04:00Z" }));
     await screen.findByText("QuickBooks connection");
     expect(screen.queryByText(/couldn't sign in/)).not.toBeInTheDocument();
   });

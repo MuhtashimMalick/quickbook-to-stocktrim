@@ -50,6 +50,9 @@ const CONTACT = {
 export function ConnectionCard({ overview }: { overview: Overview }) {
   const age = overview.last_qbwc_contact_age_seconds;
   const c = CONTACT[classifyContact(age)];
+  // A later successful sign-in makes an earlier refusal history, so it is only shown when it is the newest event.
+  const { last_qbwc_auth_refused: refused, last_qbwc_contact: contact } = overview;
+  const signInFailing = !!refused && (!contact || Date.parse(refused) > Date.parse(contact));
   return (
     <Panel title="QuickBooks connection" actions={<StatusStamp status={c.status} label={c.label} />}>
       <div className="space-y-3">
@@ -59,11 +62,11 @@ export function ConnectionCard({ overview }: { overview: Overview }) {
             Last connected <Time at={overview.last_qbwc_contact} />
           </p>
         )}
-        {overview.last_qbwc_auth_refused && (
+        {signInFailing && (
           <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2">
             <KeyRound size={ICON_SIZE} aria-hidden="true" className="mt-1 shrink-0 text-warning" />
             <span>
-              Web Connector couldn't sign in (<Time at={overview.last_qbwc_auth_refused} />
+              Web Connector couldn't sign in (<Time at={refused} />
               ). Re-enter the password in Web Connector (the one set up with the connection file).
             </span>
           </p>
