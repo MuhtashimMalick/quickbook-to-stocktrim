@@ -64,7 +64,7 @@ export function ConnectionCard({ overview }: { overview: Overview }) {
             <KeyRound size={ICON_SIZE} aria-hidden="true" className="mt-1 shrink-0 text-warning" />
             <span>
               Web Connector couldn't sign in (<Time at={overview.last_qbwc_auth_refused} />
-              ). Re-enter the password in Web Connector, or contact support.
+              ). Re-enter the password in Web Connector (the one set up with the connection file).
             </span>
           </p>
         )}

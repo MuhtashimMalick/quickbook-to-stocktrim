@@ -1,0 +1,83 @@
+{#- Palette = frontend/src/styles/tokens.css (canvas, surface, line, ink, muted, accent, success/warning pairs). Variables: see build_digest in status_email.py. -#}
+{%- set fg = {'ok': '#1e7a46', 'attention': '#995800'} -%}
+{%- set bg = {'ok': '#e7f5ec', 'attention': '#fef3e2'} -%}
+<mjml>
+  <mj-head>
+    <mj-title>{{ headline }}</mj-title>
+    <mj-preview>{{ headline }} &middot; {{ date_label }}</mj-preview>
+    <mj-font name="IBM Plex Sans" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600" />
+    <mj-attributes>
+      <mj-all font-family="'IBM Plex Sans', Arial, Helvetica, sans-serif" />
+      <mj-text font-size="15px" color="#14181F" line-height="22px" padding="0" />
+      <mj-section padding="0" />
+      <mj-column padding="0" />
+    </mj-attributes>
+    <mj-style>
+      :root { color-scheme: light dark; }
+      .row td { border-top: 1px solid #E4E7EC; }
+      @media (prefers-color-scheme: dark) {
+        .page, .page > table { background-color: #14181F !important; }
+        .card, .card table, .card td, .card div { background-color: #1B2029 !important; }
+        .ink, .ink div { color: #F2F4F7 !important; }
+        .muted, .muted div { color: #A3ACB9 !important; }
+        .row td { border-top-color: #2E3542 !important; }
+        .h-ok div { color: #5CC995 !important; }
+        .h-attn div { color: #F2B35A !important; }
+        .logo img { background-color: #FFFFFF !important; padding: 6px 10px; border-radius: 6px; box-sizing: border-box; }
+        .btn a { background-color: #3FAE8A !important; color: #0B1F18 !important; }
+      }
+      @media (max-width: 480px) { .pad-s { padding-left: 20px !important; padding-right: 20px !important; } }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#F6F7F9" css-class="page" width="600px">
+    <mj-section padding="24px 0 0" background-color="#F6F7F9" css-class="page">
+      <mj-column>
+        <mj-text align="left" font-size="12px" color="#5B6472" css-class="muted" padding="0 20px 12px">StockTrim Sync &middot; daily status</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-wrapper background-color="#FFFFFF" border="1px solid #E4E7EC" border-top="4px solid {{ fg.get(tone, '#1F6B52') }}" border-radius="6px" padding="0" css-class="card">
+      <mj-section background-color="#FFFFFF" padding="28px 32px 8px" css-class="card pad-s">
+        <mj-column>
+          <mj-image src="{{ logo_src }}" alt="Segwayz" width="132px" align="left" padding="0" css-class="logo" />
+        </mj-column>
+      </mj-section>
+      <mj-section background-color="#FFFFFF" padding="20px 32px 4px" css-class="card pad-s">
+        <mj-column>
+          <mj-text font-size="24px" font-weight="600" line-height="31px" color="{{ fg.get(tone, '#14181F') }}" css-class="{{ {'ok': 'h-ok', 'attention': 'h-attn'}.get(tone, 'ink') }}">{{ headline }}</mj-text>
+          <mj-text font-size="13px" line-height="20px" color="#5B6472" css-class="muted" padding="6px 0 0">{{ date_label }}</mj-text>
+        </mj-column>
+      </mj-section>
+      {% if lines or note %}
+      <mj-section background-color="#FFFFFF" padding="16px 32px 4px" css-class="card pad-s">
+        <mj-column>
+          {% if lines %}
+          <mj-table padding="0" font-size="14px" line-height="20px" cellpadding="0" cellspacing="0" css-class="ink">
+            {% for l in lines %}
+            <tr class="row">
+              <td valign="top" style="padding:12px 16px 12px 0;white-space:nowrap;color:#5B6472;font-size:13px;width:1%" class="muted">{{ l.time }}</td>
+              <td valign="top" style="padding:11px 0 12px 0">
+                <span style="display:inline-block;padding:2px 9px;border-radius:4px;font-size:13px;font-weight:600;line-height:19px;color:{{ fg.get(l.tone, '#14181F') }};background-color:{{ bg.get(l.tone, '#EEF0F3') }}">{{ l.result }}</span>
+                {% if l.detail %}<div style="padding-top:6px;color:#14181F" class="ink">{{ l.detail }}</div>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </mj-table>
+          {% endif %}
+          {% if more_count %}<mj-text font-size="13px" color="#5B6472" css-class="muted" padding="12px 0 0">and {{ more_count }} more</mj-text>{% endif %}
+          {% if note %}<mj-text color="#14181F" css-class="ink" padding="4px 0 0">{{ note }}</mj-text>{% endif %}
+        </mj-column>
+      </mj-section>
+      {% endif %}
+      <mj-section background-color="#FFFFFF" padding="24px 32px 32px" css-class="card pad-s">
+        <mj-column>
+          <mj-button href="{{ dashboard_url }}" background-color="#1F6B52" color="#FFFFFF" font-size="15px" font-weight="600" border-radius="4px" inner-padding="12px 22px" align="left" padding="0" css-class="btn">Open StockTrim Sync</mj-button>
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
+    <mj-section padding="16px 0 28px" background-color="#F6F7F9" css-class="page">
+      <mj-column>
+        <mj-text font-size="12px" line-height="18px" color="#5B6472" css-class="muted" padding="0 20px">Sent automatically every day at {{ schedule_label }}.</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

@@ -50,3 +50,8 @@ def test_the_code_sets_match_the_source_that_raises_them():
 def test_entries_are_complete_and_unknown_codes_fall_back():
     assert all(v["title"] and v["explanation"] and v["next_step"] for v in CATALOG.values())
     assert describe("check_failed:mass_requeue") == CATALOG["mass_requeue"] and describe("NoSuchCode") == UNKNOWN
+
+
+def test_no_text_the_reader_sees_mentions_support():
+    texts = [t for r in (*CATALOG.values(), UNKNOWN) for t in r.values()]
+    assert not [t for t in texts if re.search(r"support", t, re.I)]

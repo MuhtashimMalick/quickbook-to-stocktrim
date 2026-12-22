@@ -57,7 +57,7 @@ function PushRunsSection() {
   const runs = q.data?.pages.flat() ?? [];
   return (
     <Panel>
-      <p className="mb-4 text-ink-muted">Every update sent to StockTrim, including previews and updates started by support.</p>
+      <p className="mb-4 text-ink-muted">Every update sent to StockTrim, including previews and updates started on the server.</p>
       {q.isPending && <Loading label="Loading updates" />}
       {q.isError && !q.data && <ErrorState message="Couldn't load updates." onRetry={() => void q.refetch()} />}
       {q.data && (

@@ -30,7 +30,7 @@
   --color-violet: #6941c6;
   --color-violet-soft: #f1ecfb;
 
-  /* type: one family; mono only for SKUs, QuickBooks IDs and support codes */
+  /* type: one family; mono only for SKUs, QuickBooks IDs and technical codes */
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --text-xs: 12px;

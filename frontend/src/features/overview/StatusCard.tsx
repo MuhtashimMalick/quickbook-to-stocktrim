@@ -42,17 +42,17 @@ export function StatusCard({ overview }: { overview: Overview }) {
         <RunningProgress overview={overview} />
         {!overview.database && (
           <Notice tone="warn" icon={CloudOff} title="Some information is unavailable">
-            <p>Sync details can't be loaded right now. This usually clears within a few minutes. If it doesn't, contact support.</p>
+            <p>Sync details can't be loaded right now. This usually clears within a few minutes. Reload the page later.</p>
           </Notice>
         )}
         {switchedOff && (
           <Notice tone="neutral" icon={Power} title="Syncing is turned off">
-            <p>Contact support to turn it on.</p>
+            <p>It's switched on in the server settings, not on this site.</p>
           </Notice>
         )}
         {settings.data && !settings.data.stocktrim_writes_enabled && (
           <Notice tone="warn" icon={CirclePause} title="Sending to StockTrim is paused">
-            <p>Syncs check your data but don't change anything in StockTrim. Contact support when you're ready to turn sending on.</p>
+            <p>Syncs check your data but don't change anything in StockTrim. Sending is switched on in the server settings.</p>
           </Notice>
         )}
         {settings.isError && !settings.data && <ErrorState message="Couldn't load settings." onRetry={() => void settings.refetch()} />}

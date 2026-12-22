@@ -5,7 +5,7 @@ import { renderApp } from "../../test/render";
 import { http, HttpResponse, liveData, server, signedIn } from "../../test/server";
 
 const SECRET = "https://hooks.example.test/services/T000/B000/XXXX";
-const technical = () => screen.findByText("Technical details (managed by support)");
+const technical = () => screen.findByText("Server settings (read only)");
 
 describe("settings", () => {
   it("shows every technical setting in plain words, closed by default", async () => {
@@ -22,6 +22,7 @@ describe("settings", () => {
         sales_history_years: 3,
         negative_stock_policy: "as_is",
         alert_webhook_configured: true,
+        status_email_enabled: true,
         history_retention_days: 90,
         qbwc_company_file_configured: true,
         po_writeback_enabled: false,
@@ -44,6 +45,7 @@ describe("settings", () => {
     expect(dt("Sales history")).toHaveTextContent("3 years");
     expect(dt("Negative stock")).toHaveTextContent("Sent as is");
     expect(dt("Failure alerts")).toHaveTextContent("On");
+    expect(dt("Daily status email")).toHaveTextContent("On");
     expect(dt("History kept")).toHaveTextContent("90 days");
     expect(dt("Version")).toHaveTextContent("abc1234");
     expect(screen.getByRole("main").textContent).not.toMatch(/SCHEDULER_|STOCKTRIM_|docker|as_is/);
@@ -54,6 +56,7 @@ describe("settings", () => {
     await technical();
     expect(screen.getByText("Sending to StockTrim", { selector: "dt" }).nextElementSibling).toHaveTextContent("Paused");
     expect(screen.getByText("Automatic syncs", { selector: "dt" }).nextElementSibling).toHaveTextContent("Turned off");
+    expect(screen.getByText("Daily status email", { selector: "dt" }).nextElementSibling).toHaveTextContent("Off");
   });
 
   it("never shows a secret: alerts are only on/off and the address is a bare host name", async () => {
@@ -79,9 +82,9 @@ describe("settings", () => {
     expect(rows[2]).toHaveTextContent(/bob\s*Disabled\s*Never/);
   });
 
-  it("with no users it points to support, not to a terminal", async () => {
+  it("with no users it says users are added on the server, not a terminal", async () => {
     openSettings();
-    expect(await screen.findByText("Contact support to add a user.")).toBeInTheDocument();
+    expect(await screen.findByText("Users are added on the server.")).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("docker");
   });
 

@@ -3031,6 +3031,10 @@
       "title": "Scheduler Enabled",
       "type": "boolean"
      },
+     "status_email_enabled": {
+      "title": "Status Email Enabled",
+      "type": "boolean"
+     },
      "stocktrim_host": {
       "anyOf": [
        {
@@ -3093,7 +3097,8 @@
      "po_writeback_enabled",
      "po_writeback_company_file_configured",
      "po_writeback_max_per_send",
-     "po_qb_max_attempts"
+     "po_qb_max_attempts",
+     "status_email_enabled"
     ],
     "title": "SettingsOut",
     "type": "object"

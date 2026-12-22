@@ -8,7 +8,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { Loading } from "../../components/Loading";
 import { Mono } from "../../components/Mono";
 import { StatusStamp } from "../../components/StatusStamp";
-import { SupportDetails } from "../../components/SupportDetails";
+import { TechnicalDetails } from "../../components/TechnicalDetails";
 import { TextLink } from "../../components/TextLink";
 import { Time } from "../../components/Time";
 import { ICON_SIZE } from "../../lib/icons";
@@ -65,7 +65,7 @@ function Detail({ entry, catalog }: { entry: EntryOut; catalog: Record<string, R
         </Row>
       </dl>
       {(entry.code || entry.http_status !== null) && (
-        <SupportDetails>
+        <TechnicalDetails>
           {entry.code && (
             <p className="text-sm">
               Reason code: <Mono>{entry.code}</Mono>
@@ -76,7 +76,7 @@ function Detail({ entry, catalog }: { entry: EntryOut; catalog: Record<string, R
               HTTP status: <Mono>{entry.http_status}</Mono>
             </p>
           )}
-        </SupportDetails>
+        </TechnicalDetails>
       )}
     </div>
   );
@@ -103,7 +103,7 @@ export function EntryDrawer({ open, entry, loading, failed, catalog, position, o
   return (
     <Drawer open={open} onClose={onClose} title={title} description={description} returnFocus={returnFocus}>
       {entry ? (
-        // keyed: "Details for support" closes again on the next record
+        // keyed: "Technical details" closes again on the next record
         <div key={`${entry.source}|${entry.key}|${entry.code}`}>
           <Detail entry={entry} catalog={catalog} />
         </div>

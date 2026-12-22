@@ -1423,6 +1423,8 @@ export interface components {
             scheduler_allow_production: boolean;
             /** Scheduler Enabled */
             scheduler_enabled: boolean;
+            /** Status Email Enabled */
+            status_email_enabled: boolean;
             /** Stocktrim Host */
             stocktrim_host: string | null;
             /** Stocktrim Max Rps */

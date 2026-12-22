@@ -6,7 +6,7 @@ import { Disclosure } from "../../components/Disclosure";
 import { Mono } from "../../components/Mono";
 import { Notice } from "../../components/Notice";
 import { StatusStamp } from "../../components/StatusStamp";
-import { SupportDetails } from "../../components/SupportDetails";
+import { TechnicalDetails } from "../../components/TechnicalDetails";
 import { DataTable, RowTh, Td, Th } from "../../components/Table";
 import { plural, typeLabel } from "../../lib/labels";
 import { formatDuration } from "../../lib/time";
@@ -42,7 +42,7 @@ function FindingItem({ row }: { row: Row }) {
           <p className="text-ink-muted">What to do: {reason.next_step}</p>
         </>
       ) : (
-        <p className="text-ink-muted">Contact support and mention code {row.finding.code}.</p>
+        <p className="text-ink-muted">This check has no description yet. Its code is under Technical details.</p>
       )}
     </li>
   );
@@ -83,7 +83,7 @@ export function PreflightReportView({ report }: { report: PreflightReport }) {
       </div>
       {!checked && (
         <Notice tone="warn" icon={TriangleAlert} title="Couldn't check StockTrim">
-          <p>{stocktrim.status === "not_configured" ? "Contact support." : "Try again in a few minutes. If it keeps happening, contact support."}</p>
+          <p>{stocktrim.status === "not_configured" ? "The StockTrim connection is set in the server settings, not on this site." : "Try again in a few minutes. If it keeps happening, sign in to StockTrim to check it's working."}</p>
         </Notice>
       )}
       {rows.length > 0 ? <Findings rows={rows} /> : checked && <p>Everything looks good.</p>}
@@ -121,7 +121,7 @@ export function PreflightReportView({ report }: { report: PreflightReport }) {
         </div>
       </Disclosure>
       {(rows.length > 0 || !checked) && (
-        <SupportDetails>
+        <TechnicalDetails>
           <ul className="space-y-1 text-xs">
             {!checked && (
               <li>
@@ -139,7 +139,7 @@ export function PreflightReportView({ report }: { report: PreflightReport }) {
               </li>
             ))}
           </ul>
-        </SupportDetails>
+        </TechnicalDetails>
       )}
     </div>
   );

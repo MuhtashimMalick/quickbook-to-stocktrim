@@ -1,11 +1,11 @@
 import { ApiError } from "../../api/client";
 import type { PoSendResult } from "../../api/types";
 
-const OFF = "Sending to QuickBooks is switched off. Contact support.";
+const OFF = "Sending to QuickBooks is switched off in the server settings.";
 const MOVED_ON = "This order has moved on since the page was loaded. It has been refreshed.";
 const MAY_EXIST = "QuickBooks may still hold a purchase order with this reference. Check it there, press Sync now on the Overview, then try again.";
 
-export const MARKER_BLOCK = "QuickBooks didn't keep the StockTrim reference on an earlier order, so duplicates can't be detected. Check that order in QuickBooks and contact support.";
+export const MARKER_BLOCK = "QuickBooks didn't keep the StockTrim reference on an earlier order, so duplicates can't be detected. Check that order in QuickBooks. Sending stays blocked until the block is cleared on the server.";
 
 /** The server's refusal codes, in words that say what to do. */
 const REFUSALS: Record<string, string> = {
@@ -28,8 +28,8 @@ const REFUSALS: Record<string, string> = {
   po_deleted: "This purchase order was deleted from QuickBooks. If it's still wanted, send it again from the list.",
   qb_vendor_mismatch: MAY_EXIST,
   qb_duplicate_marker: MAY_EXIST,
-  stocktrim_not_configured: "The connection to StockTrim isn't set up. Contact support.",
-  stocktrim_unreachable_or_bad_credentials: "StockTrim couldn't be reached. Try again in a few minutes. If it keeps happening, contact support.",
+  stocktrim_not_configured: "The connection to StockTrim isn't set up on the server.",
+  stocktrim_unreachable_or_bad_credentials: "StockTrim couldn't be reached. Try again in a few minutes.",
 };
 
 export function refusalText(error: unknown): string {
@@ -48,5 +48,5 @@ export const OUTCOME_TEXT: Record<Exclude<PoSendResult["outcome"], "queued">, st
   blocked: "Not sent: something on it has to be fixed first.",
   changed: "Not sent: it changed since you checked it. Reload the list and check it again.",
   not_approved: "Not sent: it's no longer Approved in StockTrim.",
-  marker_in_use: "Not sent: this reference was already used with another StockTrim account. Contact support.",
+  marker_in_use: "Not sent: this reference was already used with another StockTrim account. Give the order a new reference in StockTrim.",
 };

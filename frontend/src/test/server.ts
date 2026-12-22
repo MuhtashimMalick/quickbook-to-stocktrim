@@ -32,6 +32,7 @@ export const settings = (over: Partial<SettingsOut> = {}): SettingsOut => ({
   sales_history_years: 3,
   negative_stock_policy: "as_is",
   alert_webhook_configured: false,
+  status_email_enabled: false,
   history_retention_days: 90,
   qbwc_company_file_configured: false,
   po_writeback_enabled: false,

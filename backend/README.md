@@ -468,6 +468,20 @@ docker compose exec -T app sh -c "echo '{\"enabled\": false, \"every_days\": 1, 
   Back to the env default: `DELETE FROM app_state WHERE key = 'schedule';` in psql.
 - Migration 0012 only widens the `run_event.code` check constraint for `schedule_changed`.
 
+## Daily status email
+
+One email a day at `EMAIL_DAILY_AT` (default `09:00`, in the time zone of the stored sync schedule, Settings page) with the syncs that finished since the previous email (the first one: since the app first ran with the email on; at most the last 25 hours), plus a running one as "Still running": newest first, at most 10, then "and N more". Each line is the local time, the result word of the Overview pill and the reason title of the Details column. Nothing else, never record contents. Headline: `Sync completed successfully` (all done, no reason), `Sync needs attention`, or `No sync ran` with one note (automatic syncs are turned off / no sync was due / no sync ran since the last email). Built with MJML (`mjml==0.12.0`, pure Python, no Node) from `app/notify/templates/status_email.mjml`; the logo is an inline image (`cid:segwayz-logo`), plus a plain-text part.
+
+- Settings (`.env`, all optional; off by default): `EMAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT` (2525), `SMTP_USER`, `SMTP_PASSWORD` (a secret, never logged), `SMTP_TLS` (STARTTLS, default true), `SMTP_SSL` (implicit TLS; both true is refused), `EMAILS_FROM_EMAIL`, `EMAILS_FROM_NAME`, `EMAIL_TO`, `EMAIL_CC` (comma separated), `EMAIL_DAILY_AT`. Then `docker compose up -d app`. Enabled but without `SMTP_HOST`, `EMAILS_FROM_EMAIL` or `EMAIL_TO`: one ERROR in the log and no emails; the app starts anyway. `GET /settings` shows only `status_email_enabled`.
+- Test (sends the current digest to exactly one address, subject prefixed `[Test]`, no Cc, ignores `EMAIL_ENABLED`, does not count as the day's email): `docker compose exec -T app python -m app.cli email test --to you@example.com`. Without sending: `docker compose exec -T app python -m app.cli email preview > preview.html`.
+- Retry: a failed SMTP send is retried after 2, 10, 30 and 60 minutes, then given up (one ERROR line with the exception type, never the message or the password); the next day's email still goes out. An email still marked as being sent after 10 minutes (the app died mid-send) counts as a failed attempt. No catch-up: switching it on sends nothing until the next slot, and a slot missed by more than 1 hour (app down) is skipped. Progress is in `app_state['status_email']`.
+- One possible duplicate: if the app dies after the SMTP server accepted the message but before the result was recorded, the same email is sent again after the restart.
+- No email can be sent while the server itself is down; there is no "the server is down" alert.
+
+## Operator commands (not in the web app)
+
+The web app no longer shows these; run them on the server. Resume or stop a push run (run id from the Runs page URL): see the cancel and resume commands under "Push engine" (`echo '{}' | docker compose exec -T app python -m app.cli POST /push/runs/<run_id>/resume --json`, same with `/cancel`). Clear a purchase order's "marker not kept" block after checking it in QuickBooks: `docker compose exec -T app python -m app.cli po unblock ST:PO-123`. Look up, delete or adopt a QuickBooks purchase order: see "PO write-back".
+
 ## Run log (stage B3)
 
 What happened in a cycle or run, and which records were left out and why, is stored in Postgres (migration 0011); the read endpoints are in the Read APIs section and the UI in `frontend/README.md`. Codes, counts and business keys only: never names, payloads, API response bodies or secrets.

@@ -23,7 +23,7 @@ export function WrittenLine({ cycle }: { cycle: CycleDetail }) {
       <p className={LINE}>
         <CircleHelp size={ICON_SIZE} aria-hidden="true" className="mt-1 shrink-0 text-warning" />
         <span>
-          Some records may not have reached StockTrim. They will be tried again. If a later sync stops because StockTrim has records from somewhere else, contact support.{" "}
+          Some records may not have reached StockTrim. They will be tried again.{" "}
           {cycle.push_run_id && <TextLink to={`/entries?run=${cycle.push_run_id}&outcome=failed`}>See issues</TextLink>}
         </span>
       </p>

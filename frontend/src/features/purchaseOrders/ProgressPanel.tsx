@@ -15,7 +15,7 @@ import { refusalText } from "./messages";
 import { isWaiting, linkKey, supplierName } from "./orderState";
 
 const SHOWN = 8;
-/** No "Try again" for these: the order was removed on purpose, or sending is blocked until support clears it. */
+/** No "Try again" for these: the order was removed on purpose, or sending is blocked until the block is cleared on the server. */
 const NO_RETRY = ["po_deleted", "qb_marker_mismatch"];
 
 type StepKind = "done" | "now" | "todo" | "failed";

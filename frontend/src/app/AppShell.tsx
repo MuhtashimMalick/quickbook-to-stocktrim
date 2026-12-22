@@ -3,7 +3,6 @@ import { Brand } from "../components/Brand";
 import { LiveRegion } from "../components/LiveRegion";
 import { RouteErrorBoundary } from "../components/RouteErrorBoundary";
 import { SessionEndNotice } from "../features/auth/SessionEndNotice";
-import { SUPPORT_CONTACT } from "../lib/app";
 import { StatusPills } from "./EnvironmentBar";
 import { UserMenu } from "./UserMenu";
 
@@ -51,7 +50,6 @@ export function AppShell() {
           <Outlet />
         </RouteErrorBoundary>
       </main>
-      {SUPPORT_CONTACT && <footer className="mx-auto w-full max-w-page px-4 pb-6 text-sm text-ink-muted sm:px-6">Support: {SUPPORT_CONTACT}</footer>}
       <LiveRegion message={current ? `${current.label} page` : ""} />
     </div>
   );

@@ -12,7 +12,7 @@ export function reasonOf(e: EntryOut, catalog: Record<string, ReasonOut> | undef
   return {
     title: reason.title || (e.code ? humanize(e.code) : "No reason given"),
     explanation: reason.explanation || "No further detail is available.",
-    next_step: reason.next_step || "Contact support if you need help with this record.",
+    next_step: reason.next_step || "Check this record in QuickBooks.",
   };
 }
 

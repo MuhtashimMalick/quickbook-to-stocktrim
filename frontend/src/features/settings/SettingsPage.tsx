@@ -16,7 +16,7 @@ import { useSettings } from "./useSettings";
 const yesNo = (b: boolean) => (b ? "Yes" : "No");
 
 function Users({ users }: { users: SettingsOut["users"] }) {
-  if (users.length === 0) return <EmptyState title="No users yet" hint="Contact support to add a user." />;
+  if (users.length === 0) return <EmptyState title="No users yet" hint="Users are added on the server." />;
   return (
     <DataTable caption="Users">
       <thead>
@@ -39,10 +39,10 @@ function Users({ users }: { users: SettingsOut["users"] }) {
   );
 }
 
-/** How support has set things up: read only, closed until someone needs it. */
+/** How the server is set up: read only, closed until someone needs it. */
 function TechnicalDetails({ s }: { s: SettingsOut }) {
   return (
-    <Disclosure summary="Technical details (managed by support)">
+    <Disclosure summary="Server settings (read only)">
       <DefList>
         <Def term="StockTrim account">{s.environment === "test" ? "Test" : "Live"}</Def>
         <Def term="Sending to StockTrim">{s.stocktrim_writes_enabled ? "On" : "Paused"}</Def>
@@ -55,6 +55,7 @@ function TechnicalDetails({ s }: { s: SettingsOut }) {
         <Def term="Sales history">{plural(s.sales_history_years, "year")}</Def>
         <Def term="Negative stock">{stockPolicyLabel(s.negative_stock_policy)}</Def>
         <Def term="Failure alerts">{s.alert_webhook_configured ? "On" : "Off"}</Def>
+        <Def term="Daily status email">{s.status_email_enabled ? "On" : "Off"}</Def>
         <Def term="History kept">{plural(s.history_retention_days, "day")}</Def>
         {s.version && <Def term="Version">{s.version}</Def>}
       </DefList>

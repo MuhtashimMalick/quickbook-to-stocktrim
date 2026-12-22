@@ -186,19 +186,19 @@ describe("schedule form", () => {
     expect(save()).toBeEnabled();
   });
 
-  it("explains that support turned automatic syncs off, and still lets you save", async () => {
+  it("explains that automatic syncs are off on the server, and still lets you save", async () => {
     openSettings({ schedule: scheduleOut({ ceiling_enabled: false }) });
-    expect(await screen.findByText("Automatic syncs are turned off by support")).toBeInTheDocument();
-    expect(screen.getByText("You can still save a schedule. It takes effect once support turns automatic syncs on.")).toBeInTheDocument();
+    expect(await screen.findByText("Automatic syncs are turned off on the server")).toBeInTheDocument();
+    expect(screen.getByText("You can still save a schedule. It takes effect once automatic syncs are switched on in the server settings.")).toBeInTheDocument();
   });
 
   it("a live account without automatic sending says so; a test account does not", async () => {
     const first = openSettings({ schedule: scheduleOut({ allow_production: false }), settings: { environment: "production" } });
-    expect(await screen.findByText("Scheduled syncs check your data but won't change StockTrim until support turns sending on.")).toBeInTheDocument();
+    expect(await screen.findByText("Scheduled syncs check your data but won't change StockTrim until automatic sending is switched on in the server settings.")).toBeInTheDocument();
     first.unmount();
     openSettings({ schedule: scheduleOut({ allow_production: false }), settings: { environment: "test" } });
     await screen.findByLabelText("Time");
-    expect(screen.queryByText(/won't change StockTrim until support/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/won't change StockTrim until automatic sending/)).not.toBeInTheDocument();
   });
 
   it("first use: server default -> weekly -> save sends start_date null and succeeds", async () => {

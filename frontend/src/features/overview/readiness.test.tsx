@@ -9,7 +9,7 @@ import { orderFindings } from "../operations/findings";
 import { READINESS_INTRO } from "./ReadinessCheck";
 
 const CATALOG: Record<string, ReasonOut> = {
-  stocktrim_not_empty: { title: "StockTrim account is not empty", explanation: "The account already holds data.", next_step: "Contact support." },
+  stocktrim_not_empty: { title: "StockTrim account is not empty", explanation: "The account already holds data.", next_step: "Check the StockTrim account." },
   purchase_orders_present: { title: "StockTrim already has purchase orders", explanation: "It has purchase orders from somewhere else.", next_step: "Review them in StockTrim." },
 };
 const f = (code: string, count = 1, detail?: Record<string, number>): Finding => ({ code, count, ...(detail ? { detail } : {}) });
@@ -47,7 +47,7 @@ describe("readiness check", () => {
     const table = screen.getByRole("table", { name: "QuickBooks records by type" });
     expect(within(table).getByRole("row", { name: /Products 300 298 1 1 0/ })).toBeInTheDocument();
     expect(screen.getByText(/would take at most about 1m 32s/).closest("details")).not.toHaveAttribute("open");
-    expect(screen.queryByText("Details for support")).not.toBeInTheDocument();
+    expect(screen.queryByText("Technical details")).not.toBeInTheDocument();
   });
 
   it("not ready: must-fix results come first, with catalog words, counts and a fallback for unknown codes", async () => {
@@ -69,9 +69,9 @@ describe("readiness check", () => {
     expect(items[0]).toHaveTextContent("Must fix3 records");
     expect(items[0]).toHaveTextContent("The account already holds data.");
     expect(items[0]).not.toHaveTextContent("stocktrim_not_empty");
-    expect(items[1]).toHaveTextContent("Contact support and mention code brand_new_code.");
+    expect(items[1]).toHaveTextContent("This check has no description yet. Its code is under Technical details.");
     expect(items[2]).toHaveTextContent("Warning2 records");
-    const support = screen.getByText("Details for support").closest("details") as HTMLElement;
+    const support = screen.getByText("Technical details").closest("details") as HTMLElement;
     expect(support).not.toHaveAttribute("open");
     expect(support).toHaveTextContent("purchase_orders_present, open: 2");
   });
@@ -115,7 +115,7 @@ describe("readiness check", () => {
     await run(user);
     expect(await screen.findByText("Couldn't check StockTrim")).toBeInTheDocument();
     expect(screen.queryByText("Everything looks good.")).not.toBeInTheDocument();
-    expect(screen.getByText(/stocktrim_unreachable/).closest("details")).toHaveTextContent("Details for support");
+    expect(screen.getByText(/stocktrim_unreachable/).closest("details")).toHaveTextContent("Technical details");
   });
 
   it("yes-or-no results show no record count", async () => {
@@ -131,14 +131,14 @@ describe("readiness check", () => {
     expect(list).not.toHaveTextContent(/\d records?/);
   });
 
-  it("StockTrim not set up: only support can fix it", async () => {
+  it("StockTrim not set up: set on the server, not on this site", async () => {
     const user = userEvent.setup();
     const report = preflightReport({ ok_to_push: false, blocking: [f("stocktrim_not_configured")] });
     report.stocktrim = { status: "not_configured" };
     server.use(reply(report));
     openOverview();
     await run(user);
-    expect((await screen.findByText("Couldn't check StockTrim")).parentElement).toHaveTextContent("Contact support.");
+    expect((await screen.findByText("Couldn't check StockTrim")).parentElement).toHaveTextContent("The StockTrim connection is set in the server settings, not on this site.");
     expect(screen.queryByText(/Try again in a few minutes/)).not.toBeInTheDocument();
   });
 

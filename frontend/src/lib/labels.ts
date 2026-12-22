@@ -52,7 +52,7 @@ export const modeLabel = lookup({ initial: "First load", sync: "Changes only", s
 export const countLabel = lookup({ done: "Sent", pending: "Waiting", queued: "Requested", reused: "Already requested", exclusions: "Left out" });
 export const stockPolicyLabel = lookup({ as_is: "Sent as is" });
 
-const REQUESTERS: Record<string, string> = { scheduler: "Automatic", "admin-cli": "Support", cli: "Support" };
+const REQUESTERS: Record<string, string> = { scheduler: "Automatic", "admin-cli": "Server", cli: "Server" };
 /** Who asked for an update: a user name is shown as it is. */
 export const requesterLabel = (raw: string): string => REQUESTERS[raw] ?? raw;
 

@@ -2,14 +2,13 @@ import { CirclePause, CloudOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { PoPreview, SettingsOut } from "../../api/types";
 import { Button } from "../../components/Button";
-import { CopyCommand } from "../../components/CopyCommand";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Loading } from "../../components/Loading";
 import { Notice } from "../../components/Notice";
 import { Page } from "../../components/Page";
 import { Panel } from "../../components/Panel";
-import { SupportDetails } from "../../components/SupportDetails";
+import { TechnicalDetails } from "../../components/TechnicalDetails";
 import { ICON_SIZE } from "../../lib/icons";
 import { accountLabel, amount, plural } from "../../lib/labels";
 import { formatRelativeSeconds } from "../../lib/time";
@@ -26,7 +25,7 @@ import { SendOutcome, type Outcome } from "./SendOutcome";
 
 const SWITCHED_OFF = "Sending to QuickBooks is switched off";
 
-/** The switches that must all be on, with the setting support turns on. */
+/** The switches that must all be on, with the server setting that turns each on. */
 const SWITCHES: [keyof PoPreview["gates"], string][] = [
   ["writes", "WRITES_ENABLED"],
   ["po_writeback", "PO_WRITEBACK_ENABLED"],
@@ -173,7 +172,7 @@ export default function PurchaseOrdersPage() {
     >
       {off.length > 0 && (
         <Notice tone="warn" icon={CirclePause} title={SWITCHED_OFF}>
-          <p>You can still check your orders here. Contact support when you're ready to turn sending on.</p>
+          <p>You can still check your orders here. Sending is switched on in the server settings.</p>
         </Notice>
       )}
       {unkept.length > 0 && (
@@ -220,11 +219,8 @@ export default function PurchaseOrdersPage() {
       </div>
 
       {(off.length > 0 || coded.length > 0) && (
-        <SupportDetails>
-          {off.length > 0 && <p className="text-sm">Switched off: {off.map(([, name]) => name).join(", ")}</p>}
-          {unkept.map((l) => (
-            <CopyCommand key={l.id} label={`After checking order ${l.client_ref} in QuickBooks, unblock sending`} command={`docker compose exec -T app python -m app.cli po unblock ST:${l.client_ref}`} />
-          ))}
+        <TechnicalDetails>
+          {off.length > 0 && <p className="text-sm">Switched off in the server settings: {off.map(([, name]) => name).join(", ")}</p>}
           <ul className="text-sm">
             {coded.map((l) => (
               <li key={l.id} className="break-all font-mono">
@@ -233,7 +229,7 @@ export default function PurchaseOrdersPage() {
               </li>
             ))}
           </ul>
-        </SupportDetails>
+        </TechnicalDetails>
       )}
     </Page>
   );

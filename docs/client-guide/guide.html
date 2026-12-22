@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StockTrim Sync: user guide</title>
+<style>
+/* Colours and type from frontend/src/styles/tokens.css ("Daylight"); IBM Plex Sans is the web app's own font. */
+@font-face{font-family:"IBM Plex Sans";font-weight:400;src:url("fonts/plex-sans-400.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:500;src:url("fonts/plex-sans-500.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;src:url("fonts/plex-sans-600.woff2") format("woff2")}
+:root{
+  --canvas:#f6f7f9;--surface:#fff;--subtle:#f1f3f6;--line:#e4e7ec;--line-strong:#cdd2da;
+  --ink:#14181f;--muted:#5b6472;--accent:#1f6b52;--accent-soft:#e8f3ee;
+  --success:#1e7a46;--success-soft:#e7f5ec;--danger:#b42318;--danger-soft:#fdecea;
+  --warning:#995800;--warning-soft:#fef3e2;--neutral:#545d6b;--neutral-soft:#eef0f3;
+}
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font:400 9.6pt/1.5 "IBM Plex Sans",system-ui,sans-serif;color:var(--ink);background:#fff;font-variant-numeric:tabular-nums}
+.page{width:210mm;height:297mm;padding:18mm 18mm 16mm;position:relative;overflow:hidden;break-after:page;display:flex;flex-direction:column}
+.page:last-child{break-after:auto}
+.run{position:absolute;left:18mm;right:18mm;top:9mm;display:flex;justify-content:space-between;font-size:7.6pt;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:2mm}
+.foot{position:absolute;left:18mm;right:18mm;bottom:8mm;display:flex;justify-content:space-between;font-size:7.6pt;color:var(--muted)}
+.page{counter-increment:pg}
+.foot .n::after{content:counter(pg)}
+body{counter-reset:pg}
+h1{font-size:25pt;line-height:1.15;letter-spacing:-.015em;font-weight:600;margin:0 0 4mm}
+h2{font-size:15pt;line-height:1.25;letter-spacing:-.01em;font-weight:600;margin:0 0 2.5mm;display:flex;align-items:baseline;gap:3mm}
+h2 .no{color:var(--accent);font-weight:600}
+h3{font-size:10.4pt;font-weight:600;margin:5mm 0 1.5mm}
+p{margin:0 0 2.4mm;max-width:155mm}
+.lead{font-size:11pt;line-height:1.5;color:var(--muted);max-width:140mm}
+ul,ol{margin:0 0 3mm;padding-left:5mm}
+li{margin:0 0 1.3mm}
+b,strong{font-weight:600}
+.muted{color:var(--muted)}
+.rule{height:1px;background:var(--line);margin:4mm 0}
+/* numbered steps */
+ol.steps{list-style:none;padding:0;counter-reset:s}
+ol.steps>li{counter-increment:s;position:relative;padding-left:8mm;margin-bottom:2mm}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:.5mm;width:5mm;height:5mm;border-radius:50%;background:var(--accent);color:#fff;font-size:7.4pt;font-weight:600;line-height:5mm;text-align:center}
+/* figures */
+figure{margin:3mm 0 4mm;break-inside:avoid}
+figure img{display:block;width:100%;border:1px solid var(--line-strong);border-radius:2.5mm}
+figcaption{font-size:8pt;color:var(--muted);margin-top:1.5mm}
+.fig-narrow img{width:100%}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm;align-items:start}
+.cols.wide-left{grid-template-columns:1.25fr 1fr}.cols.drawer{grid-template-columns:1.7fr 1fr}
+/* callouts */
+.note{border-radius:2.2mm;padding:3mm 4mm;margin:3mm 0;background:var(--accent-soft);break-inside:avoid}
+.note.warn{background:var(--warning-soft)}
+.note p:last-child,.note ul:last-child{margin-bottom:0}
+.note .t{font-weight:600;display:block;margin-bottom:.8mm}
+/* pills, as in the app */
+.pill{display:inline-flex;align-items:center;gap:1.2mm;border-radius:99px;padding:.3mm 2.4mm;font-size:8pt;font-weight:500;white-space:nowrap}
+.pill::before{content:"";width:1.6mm;height:1.6mm;border-radius:50%;background:currentColor}
+.ok{background:var(--success-soft);color:var(--success)}
+.wait{background:var(--warning-soft);color:var(--warning)}
+.bad{background:var(--danger-soft);color:var(--danger)}
+.off{background:var(--neutral-soft);color:var(--neutral)}
+table{width:100%;border-collapse:collapse;margin:2mm 0 4mm;font-size:9pt;break-inside:avoid}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:8pt;border-bottom:1px solid var(--line-strong);padding:1.5mm 2mm}
+td{padding:2.2mm 2mm;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{white-space:nowrap}
+.kbd{display:inline-block;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:1.4mm;padding:0 1.6mm;font-size:8.6pt;font-weight:500;background:var(--subtle);white-space:nowrap}
+a{color:var(--accent);text-decoration:none;font-weight:500}
+/* cover */
+.cover{padding:0;background:#fff}
+.cover .band{height:100%;width:9mm;position:absolute;left:0;top:0;background:var(--accent)}
+.cover .in{padding:22mm 22mm 16mm 30mm;display:flex;flex-direction:column;height:100%}
+.cover img.logo{width:52mm;display:block;margin-bottom:34mm}
+.cover .url{display:inline-block;margin-top:5mm;border:1px solid var(--line-strong);border-radius:2mm;padding:2mm 4mm;font-weight:600;font-size:11pt}
+.toc{margin-top:auto;border-top:1px solid var(--line);padding-top:5mm}
+.toc ol{list-style:none;padding:0;margin:0;columns:2;column-gap:10mm}
+.toc li{display:flex;gap:3mm;margin-bottom:1.8mm;break-inside:avoid}
+.toc .no{color:var(--accent);font-weight:600;width:4mm}
+.glance{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin:6mm 0 0}
+.glance div{border-top:2px solid var(--accent);padding-top:2mm}
+.glance b{display:block}
+.glance span{color:var(--muted);font-size:8.8pt}
+.cover .in{justify-content:center;align-items:center;padding:0}
+.cover img.logo{width:90mm;margin:0 0 14mm}
+.cover h1{font-size:30pt;margin:0}
+.cover .band{display:none}
+</style>
+</head>
+<body>
+
+<section class="page cover">
+  <div class="in">
+    <img class="logo" src="file:///logo/segwayz-logo.png" alt="Segwayz">
+    <h1>User Guide</h1>
+  </div>
+</section>
+
+<section class="page">
+  <div class="run"><span>StockTrim Sync: user guide</span><span>Signing in, Overview</span></div>
+<h2><span class="no">1</span>Signing in</h2>
+<p>Go to <b>https://sa-qbxst.segwayz.app</b>, enter your username and password, and press <span class="kbd">Sign in</span>.</p>
+<p class="muted">Screens show example data; names, codes and amounts are blurred.</p>
+<h2 style="margin-top:6mm"><span class="no">2</span>Overview</h2>
+<p>The status line shows how the last sync went and when the next one runs.</p>
+<figure><img src="out/02-overview.png" alt="Overview"><figcaption>Overview</figcaption></figure>
+  <div class="foot"><span>Segwayz</span><span class="n"></span></div>
+</section>
+
+<section class="page">
+  <div class="run"><span>StockTrim Sync: user guide</span><span>Overview</span></div>
+<div class="cols wide-left"><div>
+<h3 style="margin-top:0">Sync now</h3>
+<ol class="steps"><li>Press <span class="kbd">Sync now</span>.</li><li>Press <span class="kbd">Start sync</span> to confirm.</li></ol>
+<p>The sync starts when QuickBooks Web Connector next connects.</p>
+<h3>Check readiness</h3>
+<p>Press <span class="kbd">Check readiness</span>, then <span class="kbd">Run check</span>, to see what needs fixing. Nothing is changed.</p>
+</div>
+<figure style="margin-top:0"><img src="out/03-sync-now.png" alt="Sync now confirmation"><figcaption>Sync now confirmation</figcaption></figure>
+</div>
+<h3>QuickBooks connection</h3>
+<table><tr><th>Label</th><th>Last connected</th></tr><tr><td><span class="pill ok">Connected</span></td><td>Under 15 minutes ago</td></tr><tr><td><span class="pill wait">Waiting</span></td><td>15 minutes to 2 hours ago</td></tr><tr><td><span class="pill bad">Not connected</span></td><td>More than 2 hours ago. See part 7.</td></tr><tr><td><span class="pill off">Not set up</span></td><td>Never</td></tr></table>
+  <div class="foot"><span>Segwayz</span><span class="n"></span></div>
+</section>
+
+<section class="page">
+  <div class="run"><span>StockTrim Sync: user guide</span><span>History</span></div>
+<h2><span class="no">3</span>History</h2>
+<p>Every sync and every StockTrim update, newest first. Open one to see its steps and result.</p>
+<figure><img src="out/05-history.png" alt="History"><figcaption>History</figcaption></figure>
+  <div class="foot"><span>Segwayz</span><span class="n"></span></div>
+</section>
+
+<section class="page">
+  <div class="run"><span>StockTrim Sync: user guide</span><span>Issues</span></div>
+<h2><span class="no">4</span>Issues</h2>
+<p>Records that weren't sent to StockTrim, and why. Filter by status, type or reason, or search by name or SKU.</p>
+<figure style="width:118mm"><img src="out/06-issues.png" alt="Issues"><figcaption>Issues</figcaption></figure>
+<div class="cols drawer"><div>
+<p>Select a row to see what happened and what to do. After fixing it in QuickBooks, it is sent at the next sync.</p>
+<p><span class="kbd">Export CSV</span> downloads the filtered records.</p>
+</div>
+<figure style="margin-top:0"><img src="out/07-issue-drawer.png" alt="Record details"><figcaption>Record details</figcaption></figure>
+</div>
+  <div class="foot"><span>Segwayz</span><span class="n"></span></div>
+</section>
+
+<section class="page">
+  <div class="run"><span>StockTrim Sync: user guide</span><span>Purchase orders</span></div>
+<h2><span class="no">5</span>Purchase orders</h2>
+<p>Creates QuickBooks purchase orders from orders you have approved in StockTrim.</p>
+<ol class="steps"><li>Approve the order in StockTrim.</li><li>Press <span class="kbd">Check again</span>.</li><li>Tick the orders to send. An order marked <i>Needs fixing</i> says what to correct first.</li><li>Press <span class="kbd">Send purchase orders to QuickBooks</span> and confirm.</li><li>Follow the progress column until the order shows as created in QuickBooks and marked Sent in StockTrim.</li></ol>
+<figure style="width:150mm"><img src="out/08-purchase-orders.png" alt="Purchase orders"><figcaption>Purchase orders</figcaption></figure>
+<p>The order appears in QuickBooks as an open purchase order. Receive it there with <b>Receive Items</b>. It is not emailed or printed.</p>
+  <div class="foot"><span>Segwayz</span><span class="n"></span></div>
+</section>
+
+<section class="page">
+  <div class="run"><span>StockTrim Sync: user guide</span><span>Settings, QuickBooks connection</span></div>
+<h2><span class="no">6</span>Settings</h2>
+<p>Set the automatic sync schedule (on or off, how often, time and time zone), then press <span class="kbd">Save</span>. The Users list is read-only.</p>
+<figure style="width:125mm"><img src="out/09-settings-schedule.png" alt="Schedule"><figcaption>Schedule</figcaption></figure>
+<h2 style="margin-top:7mm"><span class="no">7</span>If QuickBooks isn't connecting</h2>
+<p>On the computer with the live company file:</p>
+<ol class="steps"><li>Open QuickBooks with that file and close any message box.</li><li>Open QuickBooks Web Connector.</li><li>Tick the StockTrim sync application and <b>Auto-Run</b>.</li><li>Select it and press <span class="kbd">Update Selected</span>.</li><li>If asked, re-enter the password set up with the connection file.</li></ol>
+  <div class="foot"><span>Segwayz</span><span class="n"></span></div>
+</section>
+
+</body>
+</html>

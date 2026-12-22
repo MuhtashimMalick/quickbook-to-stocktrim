@@ -213,7 +213,7 @@ describe("purchase orders: sending", () => {
   });
 
   it.each([
-    [403, "po_writeback_disabled", "Sending to QuickBooks is switched off. Contact support."],
+    [403, "po_writeback_disabled", "Sending to QuickBooks is switched off in the server settings."],
     [409, "sync_running", "A sync is running. Wait for it to finish, then try again."],
     [409, "marker_not_kept", "didn't keep the StockTrim reference"],
   ])("a %i %s is explained calmly and closes the dialog", async (status, detail, text) => {

@@ -1,6 +1,7 @@
 """Admin API call from inside the container (the only place TunnelGate accepts it): python -m app.cli GET /jobs
 PUT/POST with a body: echo '{...}' | python -m app.cli POST /preflight --json
 Purchase orders by their marker (CLI only; runs at the next Web Connector update): python -m app.cli po get ST:<ref> [--since YYYY-MM-DD] | po delete ST:<ref> [--confirm <TxnID>] | po adopt ST:<ref> --confirm <TxnID> | po unblock ST:<ref>
+Daily status email: python -m app.cli email test --to <one address> | email preview
 Admin-UI users (direct DB access, no HTTP; the password is prompted, never an argument): python -m app.cli users add|passwd|disable|enable <username> / users list
 OpenAPI of the proxy-reachable routes: python -m app.cli openapi"""
 import argparse
@@ -138,6 +139,44 @@ def openapi(argv):
     print(json.dumps(app.openapi(), indent=1, sort_keys=True))
 
 
+def email(argv):
+    """test --to <ONE address>: send the current digest to exactly that address (no Cc, ignores EMAIL_ENABLED, the daily-email state is untouched). preview: print the HTML (logo inline), send nothing."""
+    from datetime import datetime, timezone  # noqa: PLC0415
+
+    from email_validator import EmailNotValidError, validate_email  # noqa: PLC0415
+
+    from .appstate import get_state  # noqa: PLC0415
+    from .config import Settings  # noqa: PLC0415
+    from .db import init_engine  # noqa: PLC0415
+    from .notify import status_email as se  # noqa: PLC0415
+
+    ap = argparse.ArgumentParser(prog="python -m app.cli email")
+    ap.add_argument("action", choices=["test", "preview"])
+    ap.add_argument("--to", metavar="ADDRESS", help="test only: exactly one recipient")
+    a = ap.parse_args(argv)
+    if (a.action == "test") != bool(a.to):
+        ap.error("test needs --to <one address>; preview takes none")
+    if a.to:
+        try:
+            validate_email(a.to, check_deliverability=False)
+        except EmailNotValidError:
+            ap.error("--to must be ONE valid email address")
+    settings = Settings()
+    init_engine(settings.database_url)
+    end = datetime.now(timezone.utc)
+    start = se.window_start(get_state(se.KEY), end)
+    if a.action == "preview":
+        print(se.preview_html(settings, start, end))
+        return
+    if not (settings.smtp_host and settings.emails_from_email):
+        sys.exit("set SMTP_HOST and EMAILS_FROM_EMAIL first")
+    try:
+        se.deliver(settings, se.build_message(settings, se.build_digest(settings, start, end), [a.to], [], "[Test] "))
+    except Exception as e:  # noqa: BLE001 - the type only: the message can carry addresses
+        sys.exit(f"sending failed: {type(e).__name__}")
+    print("test email sent")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["openapi"]:
@@ -146,6 +185,8 @@ def main(argv=None):
         return po(argv[1:])
     if argv[:1] == ["prune"]:
         return prune(argv[1:])
+    if argv[:1] == ["email"]:
+        return email(argv[1:])
     if argv[:1] == ["users"]:
         return users(argv[1:])
     ap = argparse.ArgumentParser(prog="python -m app.cli", description="Call /api/v1<path> with the ADMIN_TOKEN from the environment.")

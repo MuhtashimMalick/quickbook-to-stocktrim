@@ -9,3 +9,6 @@ gitignore/
 *.bak
 *.swp
 *.qwc
+
+# generated client guide (screenshots, PDF)
+docs/client-guide/out/

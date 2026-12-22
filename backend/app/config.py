@@ -1,9 +1,10 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from urllib.parse import urlparse
 from uuid import UUID
 
+from email_validator import EmailNotValidError, validate_email
 from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -82,6 +83,61 @@ class Settings(DatabaseSettings):
     scheduler_allow_production: bool = False  # production: the cycle's real run needs this, else it ends dry_run_only
     sync_max_planned_calls: int = Field(2000, ge=1)  # ~3x a normal daily volume; raise it only for a supervised run
     alert_webhook_url: Optional[SecretStr] = None  # Slack-compatible incoming webhook (the URL is a secret)
+
+    # Daily status email (off by default; see README "Daily status email"). SMTP_PASSWORD is a secret: never logged
+    email_enabled: bool = False
+    smtp_host: str = ""
+    smtp_port: int = Field(2525, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_tls: bool = True  # STARTTLS
+    smtp_ssl: bool = False  # implicit TLS; not together with smtp_tls
+    emails_from_email: str = ""
+    emails_from_name: str = "Segwayz"
+    email_to: str = ""  # comma separated
+    email_cc: str = ""  # comma separated
+    email_daily_at: str = Field("09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # HH:MM in the stored schedule's time zone
+
+    @field_validator("email_enabled", "smtp_port", "smtp_tls", "smtp_ssl", "emails_from_name", "email_daily_at", mode="before")
+    @classmethod
+    def _empty_is_default(cls, v: Any, info: ValidationInfo) -> Any:
+        return cls.model_fields[info.field_name].default if isinstance(v, str) and not v.strip() else v  # an empty value from compose = not set
+
+    @field_validator("emails_from_email", "email_to", "email_cc")
+    @classmethod
+    def _check_addresses(cls, v: str, info: ValidationInfo) -> str:
+        for a in (x.strip() for x in v.split(",") if x.strip()):
+            try:
+                validate_email(a, check_deliverability=False)
+            except EmailNotValidError:
+                raise ValueError(f"{info.field_name} holds an invalid email address") from None
+        return ",".join(x.strip() for x in v.split(",") if x.strip())
+
+    @model_validator(mode="after")
+    def _check_smtp_mode(self) -> "Settings":
+        if self.smtp_tls and self.smtp_ssl:
+            raise ValueError("SMTP_TLS (STARTTLS) and SMTP_SSL cannot both be true")
+        return self
+
+    @property
+    def to_addresses(self) -> list[str]:
+        return [a for a in self.email_to.split(",") if a]
+
+    @property
+    def cc_addresses(self) -> list[str]:
+        return [a for a in self.email_cc.split(",") if a]
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.smtp_host.strip() and self.emails_from_email and self.to_addresses)
+
+    @property
+    def status_email_enabled(self) -> bool:
+        return self.email_enabled and self.email_configured
+
+    @property
+    def dashboard_url(self) -> str:
+        return self.app_url.removesuffix(QBWC_PATH)
 
     @property
     def alert_webhook(self) -> Optional[str]:

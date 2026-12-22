@@ -186,6 +186,7 @@ class SettingsOut(M):
     po_writeback_company_file_configured: bool  # never the path
     po_writeback_max_per_send: int
     po_qb_max_attempts: int
+    status_email_enabled: bool  # the daily status email is on and configured; recipients are never exposed
 
 
 @router.get("/settings", response_model=SettingsOut)
@@ -201,7 +202,7 @@ def get_settings(request: Request) -> Any:
         negative_stock_policy=st.negative_stock_policy, alert_webhook_configured=st.alert_webhook is not None, qbwc_company_file_configured=bool(st.qbwc_company_file), history_retention_days=st.history_retention_days,
         version=os.environ.get("APP_VERSION") or os.environ.get("GIT_SHA") or None, users=users,
         po_writeback_enabled=st.po_writeback_enabled, po_writeback_company_file_configured=bool(st.po_writeback_company_file),
-        po_writeback_max_per_send=st.po_writeback_max_per_send, po_qb_max_attempts=st.po_qb_max_attempts)
+        po_writeback_max_per_send=st.po_writeback_max_per_send, po_qb_max_attempts=st.po_qb_max_attempts, status_email_enabled=st.status_email_enabled)
 
 
 # ---- overview

@@ -26,9 +26,8 @@ import { PhaseLedger } from "./PhaseLedger";
 import { RunNotFound, isNotFound } from "./RunNotFound";
 import { RunProgress } from "./RunProgress";
 import { RunResult } from "./RunResult";
-import { SupportCommand } from "./SupportCommand";
 
-/** One StockTrim update on its own (for example one started by support). Reuses the steps, progress and activity of the sync page. */
+/** One StockTrim update on its own (for example one started on the server). Reuses the steps, progress and activity of the sync page. */
 export default function PushRunDetailPage() {
   const { runId = "" } = useParams();
   const q = usePushRun(runId);
@@ -79,7 +78,6 @@ export default function PushRunDetailPage() {
                     </Fact>
                   </Facts>
                 </Disclosure>
-                {running && <SupportCommand action="cancel" runId={run.run_id} />}
               </div>
             </div>
           </Panel>
@@ -91,14 +89,12 @@ export default function PushRunDetailPage() {
           )}
           {!run.dry_run && interrupted && (
             <Notice tone="warn" icon={CirclePause} title="This update was interrupted">
-              <p>Records already sent are safe. Contact support to send the rest.</p>
-              <SupportCommand action="resume" runId={run.run_id} />
+              <p>Records already sent are safe. The next sync sends the rest.</p>
             </Notice>
           )}
           {resumable && !interrupted && (
             <Notice tone="warn" icon={TriangleAlert} title={`${statusWord(run.status)}. The rest can still be sent`}>
-              <p>Contact support to send the remaining records.</p>
-              <SupportCommand action="resume" runId={run.run_id} />
+              <p>The next sync tries the remaining records again.</p>
             </Notice>
           )}
 

@@ -39,13 +39,13 @@ function CeilingNotices({ schedule }: { schedule: ScheduleOut }) {
   return (
     <>
       {!schedule.ceiling_enabled && (
-        <Notice tone="neutral" icon={Power} title="Automatic syncs are turned off by support">
-          <p>You can still save a schedule. It takes effect once support turns automatic syncs on.</p>
+        <Notice tone="neutral" icon={Power} title="Automatic syncs are turned off on the server">
+          <p>You can still save a schedule. It takes effect once automatic syncs are switched on in the server settings.</p>
         </Notice>
       )}
       {production && !schedule.allow_production && (
         <Notice tone="warn" icon={ShieldAlert} title="Scheduled syncs only check for now">
-          <p>Scheduled syncs check your data but won't change StockTrim until support turns sending on.</p>
+          <p>Scheduled syncs check your data but won't change StockTrim until automatic sending is switched on in the server settings.</p>
         </Notice>
       )}
     </>

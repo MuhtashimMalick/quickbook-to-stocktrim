@@ -11,6 +11,7 @@ from .api.v1.router import public, router
 from .config import Settings, get_settings
 from .db import init_engine
 from .logging_config import setup_logging
+from .notify.status_email import StatusMailer
 from .po_writeback.ack import Acknowledger
 from .qbwc.auth import DbAuthenticator, end_session
 from .qbwc.gate import QBWC_PATH, TunnelGate, hide_cli_only
@@ -29,7 +30,9 @@ async def lifespan(app: FastAPI):
     recover_cycles()
     app.state.scheduler.start()  # only when SCHEDULER_ENABLED
     app.state.acknowledger.start()  # only when STOCKTRIM_WRITES_ENABLED
+    app.state.status_mailer.start()  # only when EMAIL_ENABLED and configured; never blocks or breaks the app
     yield
+    await asyncio.to_thread(app.state.status_mailer.stop)  # at most 2 s; an unsent digest is retried after the restart
     await asyncio.to_thread(app.state.acknowledger.stop)  # at most 2 s; an unfinished StockTrim update is repeated after the restart
     await asyncio.to_thread(app.state.scheduler.stop)  # one shared deadline (25 s < stop_grace_period): scheduler thread, then the push worker is cancelled (resumable)
 
@@ -42,6 +45,7 @@ def build_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.settings = settings
     app.state.scheduler = Scheduler(settings)
     app.state.acknowledger = Acknowledger(settings)
+    app.state.status_mailer = StatusMailer(settings)
     service = LoggingQBWCService(DbAuthenticator(settings), on_session_end=end_session, company_file=settings.qbwc_company_file)
     app.state.qbwc_service = service
     create_app(service, endpoint_url=settings.app_url, path=QBWC_PATH, app=app)

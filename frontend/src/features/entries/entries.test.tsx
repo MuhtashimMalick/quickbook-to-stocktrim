@@ -360,9 +360,9 @@ describe("detail drawer", () => {
     expect(within(dialog).getByText("Fix the field in QuickBooks, then push again.")).toBeInTheDocument();
     expect(within(dialog).getByText("What to do")).toBeInTheDocument();
     expect(within(dialog).getByText("Name, Sku")).toBeInTheDocument(); // rejected field names
-    const support = within(dialog).getByText("422").closest("details") as HTMLElement;
-    expect(support).toHaveTextContent("rejected_400");
-    expect(support).not.toHaveAttribute("open");
+    const technical = within(dialog).getByText("422").closest("details") as HTMLElement;
+    expect(technical).toHaveTextContent("rejected_400");
+    expect(technical).not.toHaveAttribute("open");
     expect(within(dialog).getByText("Second")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "View update" })).toHaveAttribute("href", `/runs/push/${RUN_ID}`);
     await user.keyboard("{Escape}");
